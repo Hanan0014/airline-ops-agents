@@ -17,6 +17,7 @@ dependencies = [
     "python-dotenv",
     "python-telegram-bot",
     "httpx",
+    "tau2",
 ]
 
 [dependency-groups]
@@ -36,3 +37,6 @@ pythonpath = ["src"]
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+
+[tool.uv.sources]
+tau2 = { path = "../tau2-bench", editable = true }
