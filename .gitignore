@@ -1,0 +1,24 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Data & eval outputs (keep reports small and curated)
+data/*
+!data/.gitkeep
+evals/reports/raw/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
