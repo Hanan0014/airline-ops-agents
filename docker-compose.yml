@@ -10,5 +10,24 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
 
+  # Local LLM server. Off by default; start with:  docker compose --profile local-llm up -d
+  # (Or install Ollama natively — usually simpler and faster on macOS. See docs/local-models.md.)
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["local-llm"]
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama:/root/.ollama
+    # NVIDIA GPU: install nvidia-container-toolkit, then uncomment:
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+
 volumes:
   pgdata:
+  ollama:

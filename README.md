@@ -20,6 +20,8 @@ _Coming in week 4. This will be a table comparing baseline vs multi-agent vs mul
 
 ## Quick start
 
+> Models are set in `.env` (LiteLLM format). Default: free Gemini. To run fully local with Ollama, see [`docs/local-models.md`](docs/local-models.md) — it is an `.env` change only.
+
 ```bash
 # 1. Install uv (https://docs.astral.sh/uv/) and Python 3.12
 uv sync
