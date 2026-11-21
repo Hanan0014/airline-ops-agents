@@ -1,6 +1,6 @@
 # Airline Ops Agents — Tickets
 
-Tick a box when the ticket's **Done when** is true. Ticket IDs go in commit messages (e.g. `T-104: add idempotency keys`).
+Tick a box when the ticket's **Done when** is true. Commit messages use Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `test:`, `refactor:`), e.g. `feat: add idempotency keys for write tools`.
 Size: **S** ≈ ½ day · **M** ≈ 1 day · **L** ≈ 2 days. See `plan.md` for the why behind each ticket.
 
 ---

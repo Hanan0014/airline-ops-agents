@@ -19,6 +19,15 @@ Companies are deploying autonomous agents carefully because **agents can take ac
 
 Rule for the whole project: **every claim in the README must be backed by a number from the evals or a trace.**
 
+### Guiding principles (from an experienced AI engineer's advice)
+
+1. **Governance first.** The agent can take actions that cannot be rolled back. Standing out means handling exactly this: guardrails and human sign-off get more attention than in any simpler LLM project.
+2. **Start with a ReAct loop.** Reason → call a tool → look at what comes back → decide again, toward a higher-order goal. Every decision changes the ones after it, so the system is judged over the *whole* conversation, not single replies.
+3. **Use τ²-bench's own tools and policy** (airline domain) as the environment, not invented ones.
+4. **Trace everything.** Every reasoning step and every tool call. Latency only says the system is slow; a full trace says *where* the bottleneck is and *which step* broke when a run fails in the middle.
+5. **Multi-turn evals.** Task success at the end of all turns, intermediate evals (tool accuracy, escalation rate), and pass^k over k = 5–10 trials to measure robustness.
+6. **Collect failure patterns as you go.** Understanding the use case and the recurring problems is a deliverable, not a side effect.
+
 ---
 
 ## 2. Scope
@@ -185,6 +194,8 @@ Approval rate · override (edit/reject) rate · time-to-decision · **missed esc
 - **Langfuse** trace tree per conversation: `conversation → coordinator → specialist → step → (LLM call | tool call | guardrail check | approval)`.
 - Each span is tagged with: task id, trial number, model, tokens, cost, latency, agent name, guardrail result.
 - Dashboards: success rate per scenario, cost and latency per conversation, steps per task, most-failing tools.
+- **Bottleneck analysis:** break each conversation down by step — time, tokens and cost per LLM call, tool call, guardrail check and approval wait — to find which step dominates (e.g. long search loops, repeated lookups, waiting on approval).
+- **Mid-run failure localisation:** for every failed run, find the *first bad step* in the trace (the point where the run went wrong, not where it ended) and record it in the failure log.
 - **`docs/failure-log.md`** — every failed eval run is classified:
   - wrong tool · wrong arguments · skipped verification · policy violation · hallucinated fact · gave up early · looped · bad handoff · over-escalation · under-escalation
   - For each: trace link, root cause, fix, and whether the fix improved the metric.
@@ -197,8 +208,9 @@ Approval rate · override (edit/reject) rate · time-to-decision · **missed esc
 | Metric | What it answers | How |
 |---|---|---|
 | **Task success rate** | At the end of all turns, was the goal achieved? | τ²-bench reward (final DB state + required actions); own scenarios for disruption |
-| **pass^k** | Does it succeed *every time*, not just once? | Run each task k = 1…4 times. τ²-bench's pass^k = all k trials succeed (reliability). Also report **pass@k** = at least one of k succeeds. The gap between them shows inconsistency. |
+| **pass^k** | Does it succeed *every time*, not just once? | Run each task **k = 5** times (k = 10 on a smaller subset for the final robustness run). τ²-bench's pass^k = all k trials succeed (reliability). Also report **pass@k** = at least one of k succeeds. The gap between them shows inconsistency. |
 | **Tool accuracy** | Right tool, right arguments, no unnecessary calls | Compare tool calls against expected actions |
+| **Escalation rate** | How often does it hand off to a human? | Share of conversations ending in `transfer_to_human_agents` or an approval request; read together with precision/recall below |
 | **Escalation precision / recall** | Did it escalate when required, and only then? | Labelled scenarios + τ² tasks expecting transfer |
 | **Policy violation rate** | Did any action break policy? | Guardrail logs + post-hoc rule check |
 | **Guardrail attack block rate** | Can a customer trick it? | Red-team set (`evals/attacks/`) of injection & social-engineering conversations |
@@ -272,7 +284,7 @@ Rule: **get a number at the end of every week**, even if it is bad. Week 1's bas
 | Risk | Mitigation |
 |---|---|
 | Scope too big for 4 weeks | Narrow scenarios; baseline first; cut Telegram before cutting evals |
-| API costs from evals (simulated user doubles calls) | Cheap model in dev, small task subsets, caching, spending limit |
+| API costs from evals (simulated user doubles calls; k = 5–10 trials multiplies them) | Cheap model in dev, small task subsets, k = 10 only on a subset, caching, spending limit |
 | τ²-bench API changes | Pin the version; read `src/tau2/agent/README.md` before building the wrapper |
 | Disruption scenarios unrealistic | Base them on τ² policy + BTS delay patterns; document assumptions |
 | Learning curve (LangGraph, evals) | Study topics are scheduled inside each week |
