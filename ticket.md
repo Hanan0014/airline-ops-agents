@@ -7,22 +7,22 @@ Size: **S** ≈ ½ day · **M** ≈ 1 day · **L** ≈ 2 days. See `plan.md` for
 
 ## Week 0 — Setup (Nov 21–22)
 
-- [ ] **T-001 · Repo & folder (S)**
+- [x] **T-001 · Repo & folder (S)**
   Clone or create the repo on your laptop, push the starter structure to GitHub.
   *Done when:* repo is on GitHub with plan.md, ticket.md, README.md and the folder structure.
-- [ ] **T-002 · Python environment (S)**
+- [x] **T-002 · Python environment (S)**
   Install Python 3.12 and `uv`; `uv sync` works; ruff + pytest run.
   *Done when:* `uv run pytest` passes (empty test suite is fine).
-- [ ] **T-003 · API keys & spending limit (S)**
+- [x] **T-003 · API keys & spending limit (S)**
   Copy `.env.example` → `.env`, add LLM key, set a monthly spending limit on the provider account.
   *Done when:* `.env` is filled and **not** committed; limit is set.
-- [ ] **T-004 · Docker services (S)**
+- [x] **T-004 · Docker services (S)**
   `docker compose up` starts Postgres (and Langfuse locally, or use Langfuse cloud free tier).
   *Done when:* you can open Langfuse and connect to Postgres.
-- [ ] **T-005 · Run τ²-bench airline baseline (M)**
+- [x] **T-005 · Run τ²-bench airline baseline (M)**
   Clone `sierra-research/tau2-bench`, `uv sync`, run `tau2 run --domain airline --agent-llm <model> --user-llm <model> --num-trials 1 --num-tasks 5`, browse with `tau2 view`.
   *Done when:* you have a first baseline score and understand one full conversation.
-- [ ] **T-006 · Study: airline policy & tools (S)**
+- [x] **T-006 · Study: airline policy & tools (S)**
   Run `tau2 domain airline`; read the policy end to end; list every tool and its risk tier in `docs/tools.md`.
   *Done when:* `docs/tools.md` lists all tools with READ / WRITE_REVERSIBLE / WRITE_IRREVERSIBLE / MONEY.
 
