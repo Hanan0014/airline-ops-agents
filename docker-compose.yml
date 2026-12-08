@@ -6,7 +6,7 @@ services:
       POSTGRES_PASSWORD: airline
       POSTGRES_DB: airline_agents
     ports:
-      - "5432:5432"
+      - "${POSTGRES_PORT:-5433}:5432"   # 5432 is often taken by another local Postgres
     volumes:
       - pgdata:/var/lib/postgresql/data
 

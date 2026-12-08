@@ -169,6 +169,7 @@ Guardrails are **deterministic code** that run between the agent's decision and 
 
 | Layer | What it does | Example |
 |---|---|---|
+| 0. Identity & ownership | Verify the customer, bind every action to the verified user, lock where money can go | Stolen details + "refund to my new card" → blocked, flagged (see `docs/identity-and-fraud.md`) |
 | 1. Tool permissions | Each agent only sees its own tools | Cancellations agent cannot call `update_reservation_flights` |
 | 2. Policy engine | Encodes airline policy as rules, checks every write | Basic economy cannot be modified; cancellation refund only within policy window |
 | 3. Limits | Per-action, per-conversation, per-day money limits | Refund > $X → approval; total > $Y per conversation → block |
@@ -259,7 +260,7 @@ Approval rate · override (edit/reject) rate · time-to-decision · **missed esc
 - **LangGraph** (agents, interrupts, checkpoints) · **FastAPI** (approval API, event intake)
 - **PostgreSQL** (checkpoints, approvals, idempotency keys, audit log) via **Docker Compose**
 - **Langfuse** (tracing) · **pytest** (tests) · **ruff** (lint)
-- **LLMs:** a small, cheap model for development; a strong model for final eval runs
+- **LLMs (free):** agents `gemini-3.5-flash-lite`, simulated customer `gemma-4-31b-it`, substring scorer (no judge model); local Ollama later — rationale in `docs/decisions/001-model-selection.md`
 - **Telegram bot** for approval cards (stretch) · **GitHub Actions** for tests + a small eval smoke test
 
 ---
@@ -274,7 +275,7 @@ Re-planned on 2026-12-08 (Week 0 done; Weeks 1–2 not started). Phases replace 
 |---|---|---|---|---|
 | 0 ✅ | Nov 21–22 | Repo, environment, τ²-bench reference run, policy & tools study | T-001 – T-006 | τ²-bench paper; airline policy |
 | A | Dec 8–10 | Tool layer, single ReAct baseline, tracing, eval runner → **baseline number** | T-101 – T-106 | ReAct; LangGraph basics; tracing |
-| B | Dec 11–13 | **Policy engine**, permissions, limits, guardrail tracing; coordinator + Booking agent | T-204, T-203, T-205, T-208, T-201, T-202 | Guardrail design; supervisor/handoff |
+| B | Dec 11–13 | **Policy engine**, identity & payment guards, permissions, limits, guardrail tracing; coordinator + Booking agent | T-204, T-209, T-203, T-205, T-208, T-201, T-202 | Guardrail design; supervisor/handoff |
 | C | Dec 14–16 | Cancellations & Compensation agent, handoffs, HITL interrupt/resume + approval API, scripted reviewer, input checks (20 attacks) | T-303, T-304, T-306, T-309, T-207 | Interrupts & checkpoints; prompt injection |
 | D | Dec 17–20 | Experiments 1→3, tool accuracy, escalation P/R, failure analysis, README, demo | T-404, T-401, T-402, T-405, T-407, T-408 | pass^k vs pass@k; error analysis |
 
