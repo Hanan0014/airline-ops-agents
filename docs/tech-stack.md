@@ -64,9 +64,11 @@ reply: "Done — 2 bags, no charge."
 ```python
 from langgraph.types import interrupt, Command
 
+
 def approval_node(state):
     decision = interrupt({"action": state.pending_action, "rule": "P-32"})  # run pauses here
     return {"approval": decision}
+
 
 graph.invoke(Command(resume={"decision": "approve"}), config={"configurable": {"thread_id": tid}})
 ```
