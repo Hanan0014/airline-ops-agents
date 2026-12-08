@@ -6,8 +6,11 @@ implementation. Each method takes the tool's validated input model.
 """
 
 # No `from __future__ import annotations`: tests read these annotations as real types.
-from typing import Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
 
+from pydantic import ValidationError
+
+from airline_agents.tools.errors import ToolError
 from airline_agents.tools.models import (
     AirportCode,
     BookReservationIn,
@@ -50,3 +53,17 @@ class AirlineBackend(Protocol):
     def book_reservation(self, args: BookReservationIn) -> Reservation: ...
     def cancel_reservation(self, args: CancelReservationIn) -> Reservation: ...
     def send_certificate(self, args: SendCertificateIn) -> str: ...
+
+
+def call_tool(backend: AirlineBackend, name: str, raw_args: dict[str, Any]) -> Any:
+    """Validate raw (LLM-produced) arguments with the tool's input model, then run it by name."""
+    from airline_agents.tools.registry import TOOLS  # registry imports models only; avoid a cycle
+
+    spec = TOOLS.get(name)
+    if spec is None:
+        raise ToolError(name, f"Unknown tool: {name}")
+    try:
+        args = spec.input_model.model_validate(raw_args)
+    except ValidationError as exc:
+        raise ToolError(name, f"Invalid arguments: {exc}") from exc
+    return getattr(backend, name)(args)

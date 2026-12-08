@@ -6,7 +6,8 @@ Usage:
 
 Agent model  = DEV_MODEL (or EVAL_MODEL with --role eval)
 User model   = USER_SIM_MODEL (falls back to DEV_MODEL)
-Any other arguments are passed straight to `tau2 run`.
+Any other arguments are passed straight to `tau2 run`, which runs in this process so our agents
+(e.g. --agent airline_ops_baseline) are registered with it.
 Defaults added unless you override them: --domain airline, --max-concurrency 1 (local/free tier),
 --seed 42, --communicate-scorer substring (no OpenAI judge needed).
 
@@ -19,9 +20,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
-import shutil
-import subprocess
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -102,10 +100,28 @@ def main() -> int:
         print("Ollama is not reachable — start it with `ollama serve` (see docs/local-models.md).")
         return 1
 
-    if shutil.which("tau2") is None:
-        print("tau2 not found — run this with `uv run`.")
-        return 1
-    return subprocess.call(cmd, env=os.environ.copy())
+    return run_tau2_in_process(cmd)
+
+
+def run_tau2_in_process(cmd: list[str]) -> int:
+    """Run the τ² CLI in this process, so our registered agents are visible to it.
+
+    τ² has no plugin loading: `--agent airline_ops_baseline` only exists after register().
+    """
+    import tau2.cli
+
+    from airline_agents.runtime.tau2_agent import register
+
+    register()
+    saved_argv = sys.argv
+    sys.argv = cmd
+    try:
+        tau2.cli.main()
+    except SystemExit as exc:
+        return exc.code if isinstance(exc.code, int) else (0 if exc.code is None else 1)
+    finally:
+        sys.argv = saved_argv
+    return 0
 
 
 def load_split(name: str) -> list[str]:

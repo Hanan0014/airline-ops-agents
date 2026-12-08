@@ -1,0 +1,148 @@
+"""The τ² wrapper, driven by τ²'s own orchestrator with a scripted customer (no LLM, no network)."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+from langchain_core.messages import AIMessage
+from scripting import ScriptedModel, tool_call
+from tau2.data_model.message import AssistantMessage, ToolMessage, UserMessage
+from tau2.domains.airline.environment import get_environment, get_tasks
+from tau2.orchestrator.orchestrator import Orchestrator
+from tau2.registry import registry
+from tau2.user.user_simulator_base import HalfDuplexUser, UserState
+
+from airline_agents.config import ModelConfig
+from airline_agents.runtime.tau2_agent import (
+    BASELINE_AGENT_NAME,
+    Tau2GraphAgent,
+    model_config_from_tau2,
+    register,
+)
+
+STOP = "###STOP###"
+
+
+class ScriptedCustomer(HalfDuplexUser[UserState]):
+    def __init__(self, lines: list[str]) -> None:
+        super().__init__()
+        self.lines = list(lines)
+
+    def get_init_state(self, message_history=None) -> UserState:
+        return UserState(system_messages=[], messages=list(message_history or []))
+
+    def generate_next_message(self, message, state):
+        reply = UserMessage(role="user", content=self.lines.pop(0))
+        state.messages.append(reply)
+        return reply, state
+
+    def set_seed(self, seed: int) -> None:
+        pass
+
+
+def _run(model: ScriptedModel, lines: list[str]):
+    env = get_environment()
+    agent = Tau2GraphAgent(tools=env.get_tools(), domain_policy=env.get_policy(), model=model)
+    task = get_tasks("train")[0]
+    orchestrator = Orchestrator(
+        domain="airline",
+        agent=agent,
+        user=ScriptedCustomer(lines),
+        environment=env,
+        task=task,
+        max_steps=30,
+        validate_communication=True,  # τ² rejects empty and mixed text+tool messages
+    )
+    return orchestrator.run()
+
+
+def test_full_conversation_through_the_tau2_orchestrator():
+    model = ScriptedModel(
+        [
+            AIMessage(content="Sure. What's the reservation id?"),
+            tool_call("get_reservation_details", {"reservation_id": "AIXC49"}, "c1"),
+            AIMessage(content="AIXC49 flies LAX to BOS on 2024-05-20."),
+        ]
+    )
+    run = _run(model, ["Where does my trip go?", "It's AIXC49", STOP])
+
+    assert run.termination_reason == "user_stop"
+    roles = [(m.role, bool(getattr(m, "tool_calls", None))) for m in run.messages]
+    assert roles == [
+        ("assistant", False),  # greeting
+        ("user", False),
+        ("assistant", False),
+        ("user", False),
+        ("assistant", True),  # tool call, executed by τ²
+        ("tool", False),
+        ("assistant", False),
+        ("user", False),
+    ]
+    tool_msg = run.messages[5]
+    assert isinstance(tool_msg, ToolMessage)
+    assert json.loads(tool_msg.content)["user_id"] == "mia_li_3668"
+    # the model saw τ²'s real tool result
+    assert json.loads(model.calls[2][-1].content)["reservation_id"] == "AIXC49"
+
+
+def test_tool_call_message_has_no_text_and_carries_the_call():
+    model = ScriptedModel([tool_call("list_all_airports", {}, "c9"), AIMessage(content="Done.")])
+    run = _run(model, ["list airports", STOP])
+    call_msg = run.messages[2]
+    assert isinstance(call_msg, AssistantMessage)
+    assert not call_msg.has_text_content()
+    [call] = call_msg.tool_calls
+    assert (call.id, call.name, call.arguments, call.requestor) == (
+        "c9",
+        "list_all_airports",
+        {},
+        "assistant",
+    )
+
+
+def test_tau2_tool_errors_reach_the_model():
+    model = ScriptedModel(
+        [
+            tool_call("get_user_details", {"user_id": "nobody_1"}),
+            AIMessage(content="I can't find that user."),
+        ]
+    )
+    run = _run(model, ["I'm nobody_1", STOP])
+    assert run.messages[3].error
+    assert "not found" in model.calls[1][-1].content
+
+
+def test_wrapper_rejects_tools_that_do_not_match_the_registry():
+    env = get_environment()
+    with pytest.raises(ValueError, match="tool"):
+        Tau2GraphAgent(
+            tools=env.get_tools()[:3], domain_policy="p", model=ScriptedModel([AIMessage("x")])
+        )
+
+
+# ---------------------------------------------------------------- registration & model config
+
+
+def test_register_adds_the_baseline_agent_once():
+    register()
+    register()  # idempotent: run_tau2 and tests may both call it
+    assert registry.get_agent_factory(BASELINE_AGENT_NAME) is not None
+
+
+def test_model_config_comes_from_tau2_llm_args():
+    cfg = model_config_from_tau2(
+        "ollama_chat/qwen3:8b",
+        {"temperature": 0.2, "api_base": "http://localhost:11434", "num_ctx": 16384},
+    )
+    assert cfg.model == "ollama_chat/qwen3:8b"
+    assert cfg.temperature == 0.2
+    assert cfg.api_base == "http://localhost:11434"
+    assert cfg.extra == {"num_ctx": 16384}
+    assert cfg.timeout_s >= 600  # local models are slow
+
+
+def test_cloud_model_config_from_tau2():
+    assert model_config_from_tau2("gemini/gemini-3.5-flash-lite", {"temperature": 0}) == (
+        ModelConfig(model="gemini/gemini-3.5-flash-lite", temperature=0.0)
+    )

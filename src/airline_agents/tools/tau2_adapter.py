@@ -14,14 +14,14 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
-from pydantic import TypeAdapter, ValidationError
+from pydantic import TypeAdapter
 from pydantic_core import to_jsonable_python
 from tau2.domains.airline.data_model import FlightDB
 from tau2.domains.airline.tools import AirlineTools
 from tau2.domains.airline.utils import AIRLINE_DB_PATH
 
 from airline_agents.tools import models as m
-from airline_agents.tools.backend import AirlineBackend
+from airline_agents.tools.backend import AirlineBackend, call_tool
 from airline_agents.tools.errors import ToolError
 from airline_agents.tools.registry import TOOLS
 
@@ -51,14 +51,7 @@ class Tau2Adapter:
 
     def call(self, name: str, raw_args: dict[str, Any]) -> Any:
         """Validate raw (LLM-produced) arguments, then run the tool by name."""
-        spec = TOOLS.get(name)
-        if spec is None:
-            raise ToolError(name, f"Unknown tool: {name}")
-        try:
-            args = spec.input_model.model_validate(raw_args)
-        except ValidationError as exc:
-            raise ToolError(name, f"Invalid arguments: {exc}") from exc
-        return getattr(self, name)(args)
+        return call_tool(self, name, raw_args)
 
     def _run(self, name: str, args: m.ToolInput) -> Any:
         try:

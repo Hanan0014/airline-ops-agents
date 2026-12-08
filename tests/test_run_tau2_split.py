@@ -55,3 +55,33 @@ def test_train_task_ids_allowed(monkeypatch, capsys):
 def test_raw_split_flag_rejected(monkeypatch, capsys):
     code, _ = run(monkeypatch, capsys, "--task-split-name", "test")
     assert code == 2
+
+
+def test_tau2_runs_in_process_with_our_agents_registered(monkeypatch, capsys):
+    """τ² has no plugin loading, so it must run in this process after register()."""
+    import tau2.cli
+    from tau2.registry import registry
+
+    seen = {}
+
+    def fake_main():
+        seen["argv"] = list(sys.argv)
+        seen["registered"] = registry.get_agent_factory("airline_ops_baseline") is not None
+
+    monkeypatch.setattr(tau2.cli, "main", fake_main)
+    monkeypatch.setattr(sys, "argv", ["run_tau2.py", "--agent", "airline_ops_baseline"])
+    assert run_tau2.main() == 0
+    assert seen["registered"]
+    assert seen["argv"][:2] == ["tau2", "run"]
+    assert seen["argv"][seen["argv"].index("--agent") + 1] == "airline_ops_baseline"
+
+
+def test_tau2_exit_code_is_returned(monkeypatch):
+    import tau2.cli
+
+    def failing_main():
+        raise SystemExit(3)
+
+    monkeypatch.setattr(tau2.cli, "main", failing_main)
+    monkeypatch.setattr(sys, "argv", ["run_tau2.py"])
+    assert run_tau2.main() == 3

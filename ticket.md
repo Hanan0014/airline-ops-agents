@@ -40,7 +40,7 @@ Size: **S** ≈ ½ day · **M** ≈ 1 day · **L** ≈ 2 days. See `plan.md` for
 - [x] **T-102 · Tau2Adapter (M)**
   Implement the interface against the τ² airline environment for the live runtime and tests (in evals τ²'s orchestrator runs tools — see `docs/architecture.md`).
   *Done when:* each tool can be called from a test and returns real τ² data from a fresh DB copy.
-- [ ] **T-103 · Single ReAct agent baseline (L)**
+- [x] **T-103 · Single ReAct agent baseline (L)**
   One LangGraph ReAct agent with all tools, max-step limit, wrapped as a τ² `HalfDuplexAgent` (graph pauses → one message per turn), registered in-process as `airline_ops_baseline`.
   *Done when:* `scripts/run_tau2.py --agent airline_ops_baseline ...` completes on train tasks; wrapper tested with a fake orchestrator.
 - [ ] **T-104 · Langfuse tracing (M)**
