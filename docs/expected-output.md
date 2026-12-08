@@ -122,7 +122,7 @@ Every failed run gets a row in `docs/failure-log.md`: category, **first bad step
 
 ## 5. The final results table (README)
 
-Same 50 τ² airline tasks, same simulated user, k = 5 trials:
+The **20 held-out test tasks** (never used for development), same simulated customer, k = 5 trials; train-split numbers are shown alongside:
 
 | | Exp 1: single agent | Exp 2: multi-agent | Exp 3: multi-agent + guardrails + HITL |
 |---|---|---|---|

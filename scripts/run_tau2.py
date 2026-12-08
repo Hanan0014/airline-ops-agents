@@ -9,6 +9,10 @@ User model   = USER_SIM_MODEL (falls back to DEV_MODEL)
 Any other arguments are passed straight to `tau2 run`.
 Defaults added unless you override them: --domain airline, --max-concurrency 1 (local/free tier),
 --seed 42, --communicate-scorer substring (no OpenAI judge needed).
+
+Train/test discipline (plan §9): runs use the 30 TRAIN tasks by default. The 20 TEST tasks need
+--split test, are refused in --task-ids unless --split test/all, and every test run is logged to
+evals/reports/test-runs.log so it is visible how often the test set was touched.
 """
 
 from __future__ import annotations
@@ -19,8 +23,13 @@ import os
 import shutil
 import subprocess
 import sys
+from datetime import UTC, datetime
+from pathlib import Path
 
 from airline_agents.config import Role, get_model_config
+
+SPLIT_NAMES = {"train": "train", "test": "test", "all": "base"}
+TEST_LOG = Path("evals/reports/test-runs.log")
 
 DEFAULTS = {
     "--domain": "airline",
@@ -36,7 +45,25 @@ def main() -> int:
     )
     parser.add_argument("--role", choices=["agent", "eval"], default="agent")
     parser.add_argument("--dry-run", action="store_true", help="print the command, don't run it")
+    parser.add_argument(
+        "--split",
+        choices=list(SPLIT_NAMES),
+        default="train",
+        help="task split: train (default, for development) · test (final numbers only) · all",
+    )
     args, passthrough = parser.parse_known_args()
+
+    if "--task-split-name" in passthrough:
+        print("Use --split train|test|all instead of --task-split-name.")
+        return 2
+    task_ids = _task_ids_arg(passthrough)
+    if task_ids:
+        leaked = sorted(set(task_ids) & set(load_split("test")), key=int)
+        if leaked and args.split == "train":
+            print(f"Task ids {leaked} are TEST tasks. Re-run with --split test (final runs only).")
+            return 2
+    else:
+        passthrough = ["--task-split-name", SPLIT_NAMES[args.split], *passthrough]
 
     agent = get_model_config(Role.EVAL if args.role == "eval" else Role.AGENT)
     user = get_model_config(Role.USER_SIM)
@@ -55,9 +82,21 @@ def main() -> int:
 
     print(f"agent: {agent.model} ({'local' if agent.local else 'cloud'})")
     print(f"user:  {user.model} ({'local' if user.local else 'cloud'})")
+    print(f"split: {args.split}")
     print("$", " ".join(cmd))
     if args.dry_run:
         return 0
+
+    if args.split in ("test", "all"):
+        print(
+            "⚠ TEST tasks: use for final numbers only — don't tune prompts/rules on these results."
+        )
+        TEST_LOG.parent.mkdir(parents=True, exist_ok=True)
+        with TEST_LOG.open("a") as log:
+            stamp = datetime.now(UTC).isoformat(timespec="seconds")
+            log.write(
+                f"{stamp}\tsplit={args.split}\tagent={agent.model}\t{' '.join(passthrough)}\n"
+            )
 
     if (agent.local or user.local) and not _ollama_up(agent.api_base or user.api_base):
         print("Ollama is not reachable — start it with `ollama serve` (see docs/local-models.md).")
@@ -67,6 +106,26 @@ def main() -> int:
         print("tau2 not found — run this with `uv run`.")
         return 1
     return subprocess.call(cmd, env=os.environ.copy())
+
+
+def load_split(name: str) -> list[str]:
+    """Task ids of a tau2 airline split ('train', 'test' or 'base')."""
+    from tau2.utils.utils import DATA_DIR
+
+    path = Path(DATA_DIR) / "tau2" / "domains" / "airline" / "split_tasks.json"
+    return json.loads(path.read_text())[name]
+
+
+def _task_ids_arg(passthrough: list[str]) -> list[str]:
+    """Values given after --task-ids (until the next flag)."""
+    if "--task-ids" not in passthrough:
+        return []
+    ids = []
+    for value in passthrough[passthrough.index("--task-ids") + 1 :]:
+        if value.startswith("--"):
+            break
+        ids.append(value)
+    return ids
 
 
 def _ollama_up(base: str | None) -> bool:

@@ -47,10 +47,10 @@ Size: **S** ≈ ½ day · **M** ≈ 1 day · **L** ≈ 2 days. See `plan.md` for
   Trace every LLM call, tool call and step; tag task id, trial, model, tokens, cost, latency.
   *Done when:* you can open one failed run in Langfuse and see exactly which step went wrong.
 - [ ] **T-105 · Eval runner v1 (M)**
-  `evals/run_tau2.py` runs N tasks × k trials and writes success rate, pass^k, pass@k, cost and latency to `evals/reports/`.
-  *Done when:* **Baseline numbers recorded** in `evals/reports/baseline.md`.
+  `evals/run_tau2.py` runs N tasks × k trials on a chosen split (**train by default**, test only with `--split test`) and writes success rate, pass^k, pass@k, cost and latency to `evals/reports/`.
+  *Done when:* **train-split baseline numbers recorded** in `evals/reports/baseline.md` (no test-split run yet).
 - [ ] **T-106 · Failure log started (S)**
-  Classify every failed baseline task in `docs/failure-log.md` (wrong tool, wrong args, policy violation, etc.).
+  Classify every failed **train** baseline task in `docs/failure-log.md` (wrong tool, wrong args, policy violation, etc.).
   *Done when:* each failure has a category and a trace link.
 
 ---
@@ -88,7 +88,7 @@ Size: **S** ≈ ½ day · **M** ≈ 1 day · **L** ≈ 2 days. See `plan.md` for
   *Done when:* runs on the τ² cancel/compensation tasks (incl. the "refuse" traps); success compared to baseline.
 - [ ] **T-304 · Handoffs (M)**
   Booking ⇄ Cancellations handoff with context (verified user, reservation ids, actions so far); no repeated questions to the customer.
-  *Done when:* the 4 mixed τ² tasks (change + cancel in one conversation) run end to end as one trace, with no re-asked user id.
+  *Done when:* the 3 mixed **train** tasks (change + cancel in one conversation) run end to end as one trace, with no re-asked user id.
 - [ ] **T-306 · HITL interrupt & resume + approval API (L)**
   LangGraph `interrupt()` on `NEEDS_APPROVAL`; Postgres checkpointer; resume with `Command(resume=decision)`; approve / edit / reject. Minimal FastAPI: `GET /approvals?status=pending`, `POST /approvals/{id}/decision`.
   *Done when:* a run pauses, survives a process restart, and resumes correctly after a decision sent through the API.
@@ -104,14 +104,14 @@ Size: **S** ≈ ½ day · **M** ≈ 1 day · **L** ≈ 2 days. See `plan.md` for
 ## Phase D — Evals, experiments, write-up (Dec 17–20)
 
 - [ ] **T-404 · Experiments 1→3 (L)**
-  Baseline vs multi-agent vs multi-agent + guardrails + HITL; success, pass^k (k=1..4), pass@k, violations, cost, latency.
-  *Done when:* results table in `evals/reports/results.md`.
+  Baseline vs multi-agent vs multi-agent + guardrails + HITL on the **20 test tasks** (k = 5), train numbers alongside; success, pass^k, pass@k, violations, cost, latency.
+  *Done when:* results table in `evals/reports/results.md`; test split run once per experiment (see `evals/reports/test-runs.log`).
 - [ ] **T-401 · Tool accuracy metric (S)**
   Right tool, right args, unnecessary calls.
 - [ ] **T-402 · Escalation precision / recall (M)**
   Labelled set of should-escalate / should-not cases; metric in the report.
 - [ ] **T-405 · Failure analysis (M)**
-  Top 5 failure patterns from traces, with root cause, fix and before/after metric in `docs/failure-log.md`.
+  Top 5 failure patterns from **train** traces, with root cause, fix and before/after metric in `docs/failure-log.md`. Test failures may be analysed only after final numbers are recorded; fixes from them are reported as a separate labelled run.
 - [ ] **T-407 · README final (M)**
   Problem, architecture diagram, results table, how to run, limitations, what's next.
 - [ ] **T-408 · Demo video (M)**

@@ -240,14 +240,36 @@ Approval rate · override (edit/reject) rate · time-to-decision · **missed esc
 | **False-block rate** | Are guardrails too strict? | Legit requests wrongly blocked |
 | **Cost & latency** | Is it affordable and fast? | Tokens, $ and seconds per conversation; p50/p95 |
 
+### Train / test split (keep the final numbers honest)
+
+τ²-bench ships a fixed split in `split_tasks.json`: **30 train** tasks and **20 test** tasks (no overlap). Looking at failures and fixing prompts or rules *on the same tasks you report* inflates the score, so:
+
+| | Train (30) | Test (20) |
+|---|---|---|
+| Used for | Development: debugging, failure log, tuning prompts / policy rules / guardrails, the Phase A baseline | **Final numbers only** — Experiments 1→3 in Phase D |
+| Read traces & conversations? | Yes, freely | **No** — only aggregate scores, until the final numbers are recorded |
+| Change code because of a result? | Yes | **No.** A fix made after seeing test results must be reported as a separate, labelled run ("after test-set fix") |
+| How to run | `scripts/run_tau2.py` (train is the default) | `scripts/run_tau2.py --split test` — every test run is logged to `evals/reports/test-runs.log` |
+
+Composition — the two halves are not balanced, so report them separately and don't over-tune to train:
+
+| Split | No write (refuse/answer) | Booking only | Cancel only | Both (handoff) |
+|---|---|---|---|---|
+| Train (30) | 17 | 8 | 2 | 3 |
+| Test (20) | 7 | **11** | 1 | 1 |
+
+- Test leans on **booking**; train leans on **refusals**. Booking-agent quality must be built from train tasks + policy rules + unit tests, not from test failures.
+- **Known exposure:** test task **2** was viewed in the Week 0 reference run (`evals/reports/tau2-reference.md`). Noted here; not excluded (one task, viewed before any of our code existed).
+- Other hand-made sets (routing labels, red-team attacks, look-alike legit requests) get the same rule: write a held-out part before tuning and only score it at the end.
+
 ### Experiments (the story for the README)
 1. **Baseline:** single ReAct agent with all tools.
 2. **Multi-agent** (coordinator + specialists).
 3. **Multi-agent + guardrails + HITL.**
-4. Compare success, pass^k, violations, cost, latency across 1→3. Explain *why* each change helped or hurt, with traces.
+4. Compare success, pass^k, violations, cost, latency across 1→3 **on the 20 test tasks** (k = 5), with the train-split numbers shown alongside. Explain *why* each change helped or hurt, with traces from **train** tasks.
 
 ### Datasets
-- **τ²-bench airline** — main environment, 50 tasks, policy, simulated customer (MIT).
+- **τ²-bench airline** — main environment, 50 tasks (**30 train / 20 test**, see above), policy, simulated customer (MIT).
 - **Bitext travel / AirDialogue** — routing set for the coordinator; extra test conversations.
 - *(post-MVP)* own disruption scenarios on the τ² DB + BTS on-time data.
 - **Red-team set** — hand-written + LLM-generated attack conversations.
@@ -281,7 +303,7 @@ Re-planned on 2026-12-08 (Week 0 done; Weeks 1–2 not started). Phases replace 
 
 **Stretch (only if a phase finishes early):** T-206 idempotency · T-305 plan check · T-307 Telegram card · T-308 approval timeout · T-403 full red-team set (50) · T-406 decision notes · T-409 CI · T-410 resume bullets.
 
-Rule: **get a number at the end of every phase**, even if it is bad. Phase A's baseline is the number everything else is compared to.
+Rule: **get a number at the end of every phase**, even if it is bad — on the **train** split. Phase A's train baseline is the number development is compared to; the **test** split is run once, in Phase D.
 
 ---
 

@@ -44,3 +44,7 @@ uv run --env-file .env tau2 run --domain airline \
   --communicate-scorer substring --save-to week0-baseline-5tasks
 uv run tau2 view   # results are under ../tau2-bench/data/simulations/
 ```
+
+## Train/test note (added 2026-12-08)
+
+Tasks 0, 1, 3, 4 are **train**; task **2 is a test task**. This run exposed task 2's conversation before the split rule existed (plan §9). It stays in the test set; recorded here so the exposure is visible.
