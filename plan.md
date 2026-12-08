@@ -90,9 +90,11 @@ Rule for the whole project: **every claim in the README must be backed by a numb
    Langfuse tracing wraps everything: conversation → agent → step → LLM / tool / guardrail / approval
 ```
 
-**Key design decision:** agents never touch data directly. They call typed tools through the adapter, and every *write* tool passes the guardrails first. Swapping τ²-bench for a real airline = writing one new adapter.
+**Key design decision:** agents never touch data directly. They *propose* typed tool calls, and every *write* passes the guardrail pipeline first; the LLM proposes, code decides. Swapping τ²-bench for a real airline = writing one new adapter.
 
-**τ²-bench integration:** the whole multi-agent system is wrapped as **one τ²-bench agent** (`HalfDuplexAgent` with `get_init_state` + `generate_next_message`, registered with `registry.register_agent_factory(...)`), so it can be run with `tau2 run --domain airline --agent airline_ops ...`. Internally it routes to the specialists. Check the exact tool names and policy with `tau2 domain airline`.
+**Full design:** [`docs/architecture.md`](docs/architecture.md) (connections, turn flow, state, runtimes, why) · decision record [`docs/decisions/002-architecture.md`](docs/decisions/002-architecture.md).
+
+**τ²-bench integration (verified in `tau2-bench@c06b07d`):** τ²'s **orchestrator executes the tools** — an agent only returns one `AssistantMessage` per turn (text *or* a tool call). So the whole multi-agent system is wrapped as **one `HalfDuplexAgent`** whose graph pauses whenever it needs the customer or an external tool result; guardrails run *before* the tool call is returned, so a blocked call never reaches the τ² DB. τ² has **no plugin loading**, so `scripts/run_tau2.py` registers `airline_ops` / `airline_ops_baseline` with `registry.register_agent_factory(...)` and then calls τ²-bench in the same process. In the **live runtime** (CLI chat / API demo) our own executor runs tools through `AirlineBackend` → `Tau2Adapter`.
 
 ---
 
