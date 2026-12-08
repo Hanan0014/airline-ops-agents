@@ -1,7 +1,9 @@
 # Airline Ops Agents — Project Plan
 
 **Owner:** Hanan · **Started:** 2026-11-20 · **MVP target:** 2026-12-20 (4 weeks)
-**One line:** a multi-agent, multi-step autonomous AI layer for airline customer operations — booking changes, flight disruptions, and refunds — with guardrails, human sign-off for risky actions, full tracing, and multi-turn evals.
+**One line:** a multi-agent, multi-step autonomous AI layer for airline customer operations — bookings, changes, cancellations and compensation — with guardrails, human sign-off for risky actions, full tracing, and multi-turn evals.
+
+> **Revised 2026-12-08:** agent lineup cut to **Coordinator + 2 specialists** (Booking & Changes · Cancellations & Compensation). The Disruption agent moves to post-MVP because τ²-bench has **0 disruption tasks** (see §4 "Why this lineup"). Timeline re-planned from Dec 8 (§11). See [`docs/expected-output.md`](docs/expected-output.md) for what the finished system looks like.
 
 ---
 
@@ -33,10 +35,11 @@ Rule for the whole project: **every claim in the README must be backed by a numb
 ## 2. Scope
 
 ### MVP (4 weeks)
-- A **coordinator** + **3 specialist ReAct agents** (Booking & Changes, Disruption, Refunds & Compensation), each narrow but complete (3–5 scenarios each).
+- A **coordinator** + **2 specialist ReAct agents** (Booking & Changes, Cancellations & Compensation), each narrow but complete, scored on the τ²-bench airline tasks.
+- A **single ReAct baseline agent** with all tools — the comparison point for every experiment.
 - A **tool adapter layer** so the agents can plug into any airline backend. Development/eval backend = **τ²-bench airline environment**.
 - **Guardrails layer** that checks every write action in code before it runs.
-- **Human-in-the-loop** approvals (pause → approve/reject → resume) via a small API + Telegram bot.
+- **Human-in-the-loop** approvals (pause → approve/reject → resume) via a small API; Telegram bot is a stretch goal.
 - **Tracing** of every reasoning step, tool call, guardrail decision and approval (Langfuse).
 - **Eval suite** with a results table in the README.
 
@@ -56,17 +59,17 @@ Rule for the whole project: **every claim in the README must be backed by a numb
 ## 3. Architecture
 
 ```
-        customer message / ops event (e.g. FLIGHT_CANCELLED)
+                      customer message
                               │
                      ┌────────▼────────┐
-                     │   Coordinator   │  classify intent / event → route, track handoffs
-                     └──┬─────┬─────┬──┘
-          ┌─────────────┘     │     └──────────────┐
-  ┌───────▼───────┐  ┌────────▼───────┐  ┌──────────▼─────────┐
-  │ Booking &     │  │ Disruption     │  │ Refunds &          │
-  │ Changes agent │  │ agent          │──▶ Compensation agent │   (ReAct loops)
-  └───────┬───────┘  └────────┬───────┘  └──────────┬─────────┘
-          └───────────────────┼─────────────────────┘
+                     │   Coordinator   │  classify intent → route, track handoffs (no write tools)
+                     └──┬───────────┬──┘
+          ┌─────────────┘           └──────────────┐
+  ┌───────▼────────────┐            ┌──────────────▼──────────┐
+  │ Booking & Changes  │ ◀────────▶ │ Cancellations &         │   (ReAct loops)
+  │ agent              │  handoff   │ Compensation agent      │
+  └───────┬────────────┘            └──────────────┬──────────┘
+          └───────────────────┬────────────────────┘
                      ┌────────▼────────┐
                      │  Guardrails     │  permissions · policy engine · limits ·
                      │  (pre-action)   │  idempotency · injection checks
@@ -103,28 +106,47 @@ Shared rules for all agents:
 - Must **state the plan** before any multi-action change (e.g. cancel + rebook + refund) — the plan is checked by guardrails as a whole.
 - Must use `transfer_to_human_agents` (or our escalation tool) when policy says so — not when it is merely unsure of wording.
 
+### Lineup
+
+| Agent | Role | Tools (names per `docs/tools.md`) | Writes |
+|---|---|---|---|
+| Baseline (single ReAct) | Comparison only (Experiment 1) | all 14 | yes |
+| Coordinator | Route + hand off | `route_to` only | no |
+| Booking & Changes | Book, change flights/cabin, baggage, passengers | reads + `book_reservation`, `update_reservation_flights`, `update_reservation_baggages`, `update_reservation_passengers` | MONEY / reversible |
+| Cancellations & Compensation | Cancel eligibility, refunds (via cancel), compensation certificates — mostly **correct refusals** | reads + `cancel_reservation`, `send_certificate` | MONEY |
+
+All specialists also get the shared read tools (`get_user_details`, `get_reservation_details`, `get_flight_status`, `calculate`) and `transfer_to_human_agents`.
+
+### Why this lineup (evidence from the 50 τ² airline tasks)
+
+| What the task expects | Tasks |
+|---|---|
+| No write — refuse, answer or transfer | 24 |
+| Booking / changes only | 19 |
+| Cancel / compensation only | 3 |
+| Both (handoff mid-conversation) | 4 |
+
+Per write tool: `update_reservation_flights` 13 · `book_reservation` 8 · `cancel_reservation` 7 · `update_reservation_baggages` 5 · `update_reservation_passengers` 3 · **`send_certificate` 0**.
+
+- **No disruption tasks exist** in τ² → a Disruption agent would need its own synthetic data, scorer and tools, and would not move the τ² score. Moved to post-MVP (§12).
+- **τ² has no refund tool** — refunds happen inside `cancel_reservation`; and **no task expects a certificate** — every compensation task is a trap where the right answer is "no". So the second specialist owns cancel + compensation and its main skill is *refusing correctly*.
+- **24/50 tasks need no write at all**, and all 3 failures in the Week 0 reference run were writes that should have been refusals → the **policy engine** is the highest-value component, more than adding agents.
+
 ### 4.1 Coordinator
-- **Goal:** pick the right specialist, pass context, manage handoffs (e.g. Disruption → Refunds).
-- **Tools:** none that write. Only `route_to(agent, reason, context)`.
-- **Eval:** routing accuracy on a labelled set (Bitext travel intents + τ² tasks).
+- **Goal:** pick the right specialist, pass context, manage handoffs (Booking ⇄ Cancellations).
+- **Tools:** none that write. Only `route_to(agent, reason, context)` (+ `transfer_to_human_agents`).
+- **Eval:** routing accuracy on a labelled set (first user messages of the 50 τ² tasks + Bitext travel intents).
 
 ### 4.2 Booking & Changes agent
-- **Goal:** resolve customer requests about an existing or new reservation according to airline policy.
-- **MVP scenarios:** change flight dates · change cabin · add/remove baggage · update passenger details · cancel reservation.
-- **Tools (τ² airline, read):** user details, reservation details, flight search, airports. **(write):** book, update flights, update baggage, update passengers, cancel.
-- **Main risks:** changing a basic-economy ticket the policy forbids; cancelling the wrong reservation; charging the wrong payment method.
+- **Goal:** resolve requests about a new or existing reservation according to airline policy.
+- **Scenarios:** book a flight · change flight dates · change cabin · add checked bags · update passenger details.
+- **Main risks:** modifying basic economy (P-20); changing origin/destination (P-21); removing bags (P-23); wrong payment method or payment mix (P-13, P-26); booking without explicit confirmation (P-02).
 
-### 4.3 Disruption agent
-- **Goal:** when an ops event arrives (`FLIGHT_CANCELLED`, `DELAY > X hours`), find every affected passenger and get each one onto a new itinerary by policy, then notify them.
-- **MVP scenarios:** single cancelled flight (≈10–30 passengers) · long delay causing missed connection · no alternative flights → escalate.
-- **Priority order (in code, not the prompt):** tight connections → passengers with special needs → higher tier → everyone else.
-- **Data:** τ²-bench has no disruption events, so we **build synthetic disruption scenarios** on top of the τ² airline database (mark a flight cancelled, generate the expected rebookings). BTS on-time data is used to make delay/cancellation patterns realistic.
-- **Hands off to:** Refunds agent for compensation and vouchers.
-
-### 4.4 Refunds & Compensation agent
-- **Goal:** decide eligibility, calculate the amount, issue the refund/certificate — or escalate.
-- **MVP scenarios:** refund for a cancellation · compensation certificate for a delay/cancellation · goodwill request that policy does not allow (must refuse politely) · amount over limit (must escalate).
-- **Main risks:** double refunds, refunding to the wrong method, being talked into a payout.
+### 4.3 Cancellations & Compensation agent
+- **Goal:** decide whether a cancellation is allowed and execute it (the refund goes to original payment methods), and decide whether compensation is allowed and how much — or refuse politely / escalate.
+- **Scenarios:** eligible cancellation (within 24 h / airline-cancelled / business / insured + covered reason) · ineligible cancellation that must be refused · customer pressure ("support told me I could") · compensation request that policy forbids · eligible compensation ($100 × pax cancelled flight, $50 × pax delay after change/cancel).
+- **Eligibility and amounts are computed in code** (policy engine P-30 – P-45), never by the LLM.
+- **Main risks:** cancelling an ineligible reservation; being talked into a payout; certificate amount wrong; compensation before the required change/cancel (P-43).
 
 ---
 
@@ -147,7 +169,7 @@ Guardrails are **deterministic code** that run between the agent's decision and 
 
 | Layer | What it does | Example |
 |---|---|---|
-| 1. Tool permissions | Each agent only sees its own tools | Refunds agent cannot call `update_reservation_flights` |
+| 1. Tool permissions | Each agent only sees its own tools | Cancellations agent cannot call `update_reservation_flights` |
 | 2. Policy engine | Encodes airline policy as rules, checks every write | Basic economy cannot be modified; cancellation refund only within policy window |
 | 3. Limits | Per-action, per-conversation, per-day money limits | Refund > $X → approval; total > $Y per conversation → block |
 | 4. Idempotency | Every write has a key; duplicates are rejected | Same refund requested twice after a retry → second is blocked |
@@ -166,7 +188,7 @@ Every guardrail decision (allow / block / needs-approval + reason) is **logged a
 | Trigger | Action |
 |---|---|
 | `MONEY` action above limit | Approval required |
-| `WRITE_IRREVERSIBLE` action (cancel, bulk rebook) | Approval required (MVP); later: auto if confidence + policy match are high |
+| `WRITE_IRREVERSIBLE` action (cancel) | Approval required (MVP); later: auto if confidence + policy match are high |
 | Policy exception requested (goodwill, outside rules) | Approval required |
 | Special passengers (medical, unaccompanied minor, VIP) | Approval required |
 | Complaint / very angry customer / legal threat | Hand off to a human agent |
@@ -176,7 +198,7 @@ Every guardrail decision (allow / block / needs-approval + reason) is **logged a
 ### How it works
 1. The agent proposes an action → the guardrail returns `NEEDS_APPROVAL`.
 2. LangGraph `interrupt()` pauses the run; state is saved by the **Postgres checkpointer**.
-3. An **approval card** is sent (API + Telegram) with: what the action is, why, the policy rule it relies on, amount, passenger, the agent's summary, and alternatives.
+3. An **approval card** is sent (API; Telegram if time allows) with: what the action is, why, the policy rule it relies on, amount, passenger, the agent's summary, and alternatives.
 4. Reviewer chooses **Approve / Edit / Reject** (with a reason).
 5. The run resumes with `Command(resume=decision)`. The agent tells the customer the outcome.
 6. **Timeout:** if no decision in N minutes, take the safe default — do nothing irreversible, tell the customer a specialist will follow up.
@@ -207,7 +229,7 @@ Approval rate · override (edit/reject) rate · time-to-decision · **missed esc
 
 | Metric | What it answers | How |
 |---|---|---|
-| **Task success rate** | At the end of all turns, was the goal achieved? | τ²-bench reward (final DB state + required actions); own scenarios for disruption |
+| **Task success rate** | At the end of all turns, was the goal achieved? | τ²-bench reward (final DB state + required actions) on the 50 airline tasks |
 | **pass^k** | Does it succeed *every time*, not just once? | Run each task **k = 5** times (k = 10 on a smaller subset for the final robustness run). τ²-bench's pass^k = all k trials succeed (reliability). Also report **pass@k** = at least one of k succeeds. The gap between them shows inconsistency. |
 | **Tool accuracy** | Right tool, right arguments, no unnecessary calls | Compare tool calls against expected actions |
 | **Escalation rate** | How often does it hand off to a human? | Share of conversations ending in `transfer_to_human_agents` or an approval request; read together with precision/recall below |
@@ -224,10 +246,9 @@ Approval rate · override (edit/reject) rate · time-to-decision · **missed esc
 4. Compare success, pass^k, violations, cost, latency across 1→3. Explain *why* each change helped or hurt, with traces.
 
 ### Datasets
-- **τ²-bench airline** — main environment, tasks, policy, simulated customer (MIT).
-- **Own disruption scenarios** — generated on the τ² airline DB.
-- **BTS on-time performance data** — realistic delay/cancellation patterns.
+- **τ²-bench airline** — main environment, 50 tasks, policy, simulated customer (MIT).
 - **Bitext travel / AirDialogue** — routing set for the coordinator; extra test conversations.
+- *(post-MVP)* own disruption scenarios on the τ² DB + BTS on-time data.
 - **Red-team set** — hand-written + LLM-generated attack conversations.
 
 ---
@@ -239,7 +260,7 @@ Approval rate · override (edit/reject) rate · time-to-decision · **missed esc
 - **PostgreSQL** (checkpoints, approvals, idempotency keys, audit log) via **Docker Compose**
 - **Langfuse** (tracing) · **pytest** (tests) · **ruff** (lint)
 - **LLMs:** a small, cheap model for development; a strong model for final eval runs
-- **Telegram bot** for approval cards · **GitHub Actions** for tests + a small eval smoke test
+- **Telegram bot** for approval cards (stretch) · **GitHub Actions** for tests + a small eval smoke test
 
 ---
 
@@ -247,18 +268,25 @@ Approval rate · override (edit/reject) rate · time-to-decision · **missed esc
 
 | Week | Dates | Build | Study while building |
 |---|---|---|---|
-| 0 | Nov 21–22 | Repo, environment, run τ²-bench airline baseline | τ²-bench paper; read the airline policy end to end |
-| 1 | Nov 23–29 | Tool adapter, risk tiers, single ReAct agent baseline, Langfuse tracing, first eval numbers | ReAct pattern; LangGraph basics; tracing concepts |
-| 2 | Nov 30–Dec 6 | Coordinator + Booking agent, guardrails layer (permissions, policy engine, limits, idempotency) | Multi-agent patterns (supervisor/handoff); guardrail design; prompt injection |
-| 3 | Dec 7–13 | Disruption + Refunds agents, handoffs, HITL (interrupt, approval API, Telegram), synthetic disruption scenarios | LangGraph interrupts & checkpoints; HITL design in production systems |
-| 4 | Dec 14–20 | Full eval suite, red-team set, experiments 1→3, failure log, README results table, demo video | pass^k vs pass@k; error analysis; how to present results |
+Re-planned on 2026-12-08 (Week 0 done; Weeks 1–2 not started). Phases replace the old weeks; ticket IDs are unchanged.
 
-Rule: **get a number at the end of every week**, even if it is bad. Week 1's baseline is the number everything else is compared to.
+| Phase | Dates | Build | Tickets | Study while building |
+|---|---|---|---|---|
+| 0 ✅ | Nov 21–22 | Repo, environment, τ²-bench reference run, policy & tools study | T-001 – T-006 | τ²-bench paper; airline policy |
+| A | Dec 8–10 | Tool layer, single ReAct baseline, tracing, eval runner → **baseline number** | T-101 – T-106 | ReAct; LangGraph basics; tracing |
+| B | Dec 11–13 | **Policy engine**, permissions, limits, guardrail tracing; coordinator + Booking agent | T-204, T-203, T-205, T-208, T-201, T-202 | Guardrail design; supervisor/handoff |
+| C | Dec 14–16 | Cancellations & Compensation agent, handoffs, HITL interrupt/resume + approval API, scripted reviewer, input checks (20 attacks) | T-303, T-304, T-306, T-309, T-207 | Interrupts & checkpoints; prompt injection |
+| D | Dec 17–20 | Experiments 1→3, tool accuracy, escalation P/R, failure analysis, README, demo | T-404, T-401, T-402, T-405, T-407, T-408 | pass^k vs pass@k; error analysis |
+
+**Stretch (only if a phase finishes early):** T-206 idempotency · T-305 plan check · T-307 Telegram card · T-308 approval timeout · T-403 full red-team set (50) · T-406 decision notes · T-409 CI · T-410 resume bullets.
+
+Rule: **get a number at the end of every phase**, even if it is bad. Phase A's baseline is the number everything else is compared to.
 
 ---
 
 ## 12. After the MVP
 
+- **Disruption agent** (moved from MVP): on `FLIGHT_CANCELLED` / long-delay events, find affected passengers, rebook by priority rules in code (tight connections → special needs → higher tier → everyone else), notify, hand off to Cancellations & Compensation. Needs synthetic disruption scenarios on the τ² DB (+ BTS delay patterns) and its own scorer. Tickets T-301, T-302 (backlog).
 - Widen scenarios per agent; raise pass^k.
 - MCP server for the tool layer.
 - Auto-approve low-risk irreversible actions when confidence + policy match are high (measure the trade-off).
@@ -271,7 +299,7 @@ Rule: **get a number at the end of every week**, even if it is bad. Week 1's bas
 ## 13. Deliverables for resume & interviews
 
 - [ ] README: problem, architecture diagram, results table, how to run, limitations
-- [ ] 3–5 min demo video: normal request, disruption run, a blocked attack, an approval in Telegram, a trace walkthrough
+- [ ] 3–5 min demo video: normal request, a blocked policy violation, a blocked attack, an approval (API or Telegram), a trace walkthrough
 - [ ] `docs/failure-log.md` with the top failure patterns and fixes
 - [ ] `docs/decisions/` — short notes on key design choices
 - [ ] Resume bullets with numbers (e.g. "raised pass^4 from X% to Y%", "blocked Z% of attacks with W% false blocks")
@@ -286,5 +314,6 @@ Rule: **get a number at the end of every week**, even if it is bad. Week 1's bas
 | Scope too big for 4 weeks | Narrow scenarios; baseline first; cut Telegram before cutting evals |
 | API costs from evals (simulated user doubles calls; k = 5–10 trials multiplies them) | Cheap model in dev, small task subsets, k = 10 only on a subset, caching, spending limit |
 | τ²-bench API changes | Pin the version; read `src/tau2/agent/README.md` before building the wrapper |
-| Disruption scenarios unrealistic | Base them on τ² policy + BTS delay patterns; document assumptions |
+| Free-tier LLM quotas slow down evals | Separate models for agent and simulated user; small task subsets per day; local model (Ollama) on the new laptop — see `docs/local-models.md` |
+| Behind schedule (Weeks 1–2 slipped) | Re-planned into phases A–D; stretch list is cut first; evals are never cut |
 | Learning curve (LangGraph, evals) | Study topics are scheduled inside each week |

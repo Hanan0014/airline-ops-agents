@@ -1,13 +1,13 @@
 # Airline Ops Agents
 
-A multi-agent, multi-step autonomous AI layer for airline customer operations: **booking changes, flight disruptions, refunds and compensation**. It has guardrails that run in code before every action, human sign-off for risky actions, full tracing, and multi-turn evals on [τ²-bench](https://github.com/sierra-research/tau2-bench).
+A multi-agent, multi-step autonomous AI layer for airline customer operations: **bookings, changes, cancellations and compensation**. It has guardrails that run in code before every action, human sign-off for risky actions, full tracing, and multi-turn evals on [τ²-bench](https://github.com/sierra-research/tau2-bench).
 
 > 🚧 Work in progress. MVP target: Dec 2026. See [`plan.md`](plan.md) for the design and [`ticket.md`](ticket.md) for progress.
 
 ## Architecture (short)
 
 ```
-message / ops event → Coordinator → { Booking & Changes | Disruption | Refunds & Compensation }  (ReAct agents)
+message → Coordinator → { Booking & Changes | Cancellations & Compensation }  (ReAct agents)
                                    → Guardrails (permissions · policy engine · limits · idempotency · injection checks)
                                    → Human approval when needed (pause → approve/edit/reject → resume)
                                    → Tool adapter → τ²-bench airline env (dev) / real airline API (future)
@@ -50,7 +50,7 @@ src/airline_agents/
   hitl/           approval flow, Telegram notifier
   observability/  Langfuse tracing helpers
 evals/
-  scenarios/      synthetic disruption scenarios with ground truth
+  scenarios/      extra hand-written scenarios with ground truth
   attacks/        red-team conversations
   reports/        eval results
 docs/
