@@ -34,7 +34,7 @@ Size: **S** ≈ ½ day · **M** ≈ 1 day · **L** ≈ 2 days. See `plan.md` for
 
 ## Phase A — Tool layer, baseline agent, tracing (Dec 8–10)
 
-- [ ] **T-101 · AirlineBackend interface (M)**
+- [x] **T-101 · AirlineBackend interface (M)**
   Define `AirlineBackend` Protocol + Pydantic input/output models + risk tier per tool in `src/airline_agents/tools/`.
   *Done when:* every τ² airline tool has a typed definition and a risk tier.
 - [ ] **T-102 · Tau2Adapter (M)**

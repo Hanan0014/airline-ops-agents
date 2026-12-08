@@ -32,6 +32,10 @@ packages = ["src/airline_agents"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+filterwarnings = [
+    # tau2-bench's voice module imports audioop (deprecated); not our code
+    "ignore:'audioop' is deprecated:DeprecationWarning",
+]
 
 [tool.ruff]
 line-length = 100
