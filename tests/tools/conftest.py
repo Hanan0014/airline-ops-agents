@@ -1,6 +1,7 @@
 """Shared fixtures for the tool-layer tests.
 
-Tests may import tau2 (to check we stay compatible with it); src/airline_agents/tools must not.
+Tests may import tau2 (to check we stay compatible with it); in src/airline_agents/tools only
+tau2_adapter.py may.
 """
 
 import json

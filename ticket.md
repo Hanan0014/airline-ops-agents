@@ -37,7 +37,7 @@ Size: **S** ≈ ½ day · **M** ≈ 1 day · **L** ≈ 2 days. See `plan.md` for
 - [x] **T-101 · AirlineBackend interface (M)**
   Define `AirlineBackend` Protocol + Pydantic input/output models + risk tier per tool in `src/airline_agents/tools/`.
   *Done when:* every τ² airline tool has a typed definition and a risk tier.
-- [ ] **T-102 · Tau2Adapter (M)**
+- [x] **T-102 · Tau2Adapter (M)**
   Implement the interface against the τ² airline environment for the live runtime and tests (in evals τ²'s orchestrator runs tools — see `docs/architecture.md`).
   *Done when:* each tool can be called from a test and returns real τ² data from a fresh DB copy.
 - [ ] **T-103 · Single ReAct agent baseline (L)**
