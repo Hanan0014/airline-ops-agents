@@ -280,6 +280,8 @@ Composition — the two halves are not balanced, so report them separately and d
 
 ## 10. Tech stack
 
+Full explanation (what each tool is, how it is used, alternatives, why chosen): [`docs/tech-stack.md`](docs/tech-stack.md).
+
 - **Python 3.12** with **uv** (τ²-bench requires Python ≥3.12, <3.14)
 - **LangGraph** (agents, interrupts, checkpoints) · **FastAPI** (approval API, event intake)
 - **PostgreSQL** (checkpoints, approvals, idempotency keys, audit log) via **Docker Compose**
