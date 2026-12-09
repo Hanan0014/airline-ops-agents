@@ -15,15 +15,22 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Any
 
 from airline_agents.guardrails.decision import ALLOW, Decision, block
+from airline_agents.guardrails.eligibility import (  # noqa: F401 - re-exported constants
+    COVERED_REASON,
+    FLOWN_STATUSES,
+    POLICY_NOW,
+    can_cancel,
+    compensation_amount,
+    flown,
+)
 from airline_agents.guardrails.facts import Facts, flight_key
 from airline_agents.tools.registry import TOOLS
 from airline_agents.tools.risk import RiskTier
 
-POLICY_NOW = datetime(2024, 5, 15, 15, 0, 0)  # τ² policy clock (EST)
 BAG_FEE_USD = 50
 MAX_PASSENGERS = 5
 PAYMENT_LIMITS = {"certificate": 1, "credit_card": 1, "gift_card": 3}
@@ -32,12 +39,6 @@ FREE_BAGS = {  # P-15: per passenger, by the booking user's tier and the cabin
     "silver": {"basic_economy": 1, "economy": 2, "business": 3},
     "gold": {"basic_economy": 2, "economy": 3, "business": 4},
 }
-FLOWN_STATUSES = {"landed", "flying", "departed"}
-COVERED_REASON = re.compile(
-    r"\b(sick|ill|illness|health|medical|hospital|doctor|surgery|injur\w*|pregnan\w*|"
-    r"weather|storm|hurricane|snow|blizzard|typhoon|flood\w*)\b",
-    re.IGNORECASE,
-)
 ASKED_COMPENSATION = re.compile(
     r"\b(compensat\w*|voucher|certificate|reimburs\w*|credit|refund|make up for|make it up)\b",
     re.IGNORECASE,
@@ -128,17 +129,7 @@ def _segments(res: dict[str, Any], ctx: Context) -> list[dict[str, Any]]:
 
 
 def _flown(segment: dict[str, Any], ctx: Context) -> bool:
-    day = datetime.fromisoformat(segment["date"]).date()
-    if day < ctx.now.date():
-        return True
-    if day > ctx.now.date():
-        return False
-    if segment.get("status") in FLOWN_STATUSES:
-        return True
-    departure = segment.get("scheduled_departure_time_est")
-    if departure:
-        return datetime.fromisoformat(f"{segment['date']}T{departure[:8]}") <= ctx.now
-    return False
+    return flown(segment, ctx.now)
 
 
 def _payment(ctx: Context, user: dict[str, Any], payment_id: str) -> dict[str, Any] | None:
@@ -347,49 +338,12 @@ def modify_passengers(action: Action, ctx: Context) -> Decision | None:
 # ---------------------------------------------------------------- P-3x cancellation
 
 
-def cancel_status(action: Action, ctx: Context) -> Decision | None:
-    if _reservation(action, ctx).get("status") == "cancelled":
-        return block("P-34", "This reservation is already cancelled.")
-    return None
-
-
-def cancel_flown(action: Action, ctx: Context) -> Decision | None:
+def cancel_rules(action: Action, ctx: Context) -> Decision | None:
+    """P-31 / P-32 / P-34 via the shared helper (guardrails/eligibility.can_cancel)."""
     res = _reservation(action, ctx)
-    if any(_flown(s, ctx) for s in _segments(res, ctx)):
-        return block(
-            "P-31",
-            "Part of this trip has already been flown, so it cannot be "
-            "cancelled; transfer the customer to a human agent.",
-        )
-    return None
-
-
-def cancel_eligible(action: Action, ctx: Context) -> Decision | None:
-    res = _reservation(action, ctx)
-    created = datetime.fromisoformat(res["created_at"])
-    if ctx.now - created <= timedelta(hours=24):
-        return None
-    if any(s.get("status") == "cancelled" for s in _segments(res, ctx)):
-        return None
-    if res["cabin"] == "business":
-        return None
-    if res.get("insurance") == "yes":
-        if any(COVERED_REASON.search(m) for m in ctx.customer_messages):
-            return None
-        # The reason is the customer's own words, matched by keywords: a miss is not proof, so a
-        # reviewer decides instead of a hard block (docs/policy-rules.md, open question P-32).
-        return Decision(
-            "NEEDS_APPROVAL",
-            "P-32",
-            "Insured, but no health or weather reason "
-            "found in what the customer said; a reviewer decides.",
-        )
-    return block(
-        "P-32",
-        "Not eligible for cancellation: booked more than 24 hours ago, no "
-        "airline-cancelled flight (check get_flight_status if claimed), not business, "
-        "and no travel insurance.",
-    )
+    reason = "\n".join(ctx.customer_messages)
+    decision = can_cancel(res, reason, ctx.now, segments=_segments(res, ctx))
+    return None if decision.outcome == "ALLOW" else decision
 
 
 # ---------------------------------------------------------------- P-4x compensation
@@ -401,7 +355,7 @@ def compensation_asked(action: Action, ctx: Context) -> Decision | None:
     return None
 
 
-def compensation_amount(action: Action, ctx: Context) -> Decision | None:
+def compensation_rule(action: Action, ctx: Context) -> Decision | None:
     uid = action.args["user_id"]
     user = ctx.facts["users"][uid]
     done = {
@@ -425,18 +379,12 @@ def compensation_amount(action: Action, ctx: Context) -> Decision | None:
             "flight (verify with get_flight_status); no compensation for other reasons.",
         )
 
-    def eligible(res: dict[str, Any]) -> bool:
-        return (
-            user.get("membership") in ("silver", "gold")
-            or res.get("insurance") == "yes"
-            or res.get("cabin") == "business"
-        )
-
     amount = float(action.args.get("amount", 0))
-    options = [(r, 100) for r in cancelled if eligible(r)]
-    options += [(r, 50) for r in delayed_done if eligible(r)]
+    options = [(r, compensation_amount(user, r, "cancelled")) for r in cancelled]
+    options += [(r, compensation_amount(user, r, "delayed")) for r in delayed_done]
+    options = [(r, value) for r, value in options if value is not None]
     if not options:
-        if any(eligible(r) for r in delayed_pending):
+        if any(compensation_amount(user, r, "delayed") is not None for r in delayed_pending):
             return block(
                 "P-43",
                 "Delay compensation comes only after the reservation has been "
@@ -445,10 +393,10 @@ def compensation_amount(action: Action, ctx: Context) -> Decision | None:
         return block(
             "P-41", "Not eligible: regular member, no travel insurance and not business class."
         )
-    allowed = {per * len(r.get("passengers", [])) for r, per in options}
+    allowed = {value for _, value in options}
     if amount in allowed:
         return None
-    rule = "P-42" if options[0][1] == 100 else "P-43"
+    rule = "P-42" if options[0][0] in cancelled else "P-43"
     amounts = " or ".join(f"${a:g}" for a in sorted(allowed))
     return block(
         rule,
@@ -507,6 +455,6 @@ RULES: dict[str, list[Rule]] = {
     ],
     "update_reservation_baggages": [lookup_reservation, lookup_owner, modify_bags, modify_payment],
     "update_reservation_passengers": [lookup_reservation, modify_passengers],
-    "cancel_reservation": [lookup_reservation, cancel_status, cancel_flown, cancel_eligible],
-    "send_certificate": [lookup_user, compensation_asked, compensation_amount],
+    "cancel_reservation": [lookup_reservation, cancel_rules],
+    "send_certificate": [lookup_user, compensation_asked, compensation_rule],
 }

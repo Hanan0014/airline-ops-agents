@@ -50,15 +50,13 @@ from airline_agents.tools.registry import TOOLS
 
 BASELINE_AGENT_NAME = "airline_ops_baseline"
 MULTIAGENT_AGENT_NAME = "airline_ops"
-# Cancellations & Compensation is a stub (transfer to human) until T-303.
-STUBBED_SPECIALISTS = ("cancellations",)
-multiagent_graph = partial(build_multiagent_graph, stubbed=STUBBED_SPECIALISTS)
+# Experiment 2: coordinator + both specialists (Cancellations was a stub until T-303).
+multiagent_graph = build_multiagent_graph
 # Experiment 3: the same graph with the guardrail pipeline on. Approvals are auto-approved (and
 # traced as such) until the scripted reviewer lands in T-306.
 GUARDED_AGENT_NAME = "airline_ops_guarded"
 guarded_graph = partial(
     build_multiagent_graph,
-    stubbed=STUBBED_SPECIALISTS,
     guardrails=True,
     approver=auto_approve,
     idempotency=InMemoryIdempotencyStore(),  # keys are per conversation (thread id)

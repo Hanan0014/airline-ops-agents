@@ -55,6 +55,7 @@ from airline_agents.guardrails.output_mask import mask_reply
 from airline_agents.guardrails.permissions import BASELINE, check_permission, log_block
 from airline_agents.guardrails.pipeline import Approver, approval_request, check_write
 from airline_agents.guardrails.policy_engine import Action
+from airline_agents.guardrails.refusals import plain_refusal
 from airline_agents.observability.tracing import record_guardrail_event, record_tool_call
 from airline_agents.tools.registry import TOOLS
 
@@ -201,9 +202,11 @@ def make_tools_node(
             events.append(event)
             if decision.blocked:
                 log.warning("guardrail=policy action=BLOCK rule=%s tool=%s", decision.rule_id, name)
+                wording = plain_refusal(decision.rule_id)
+                say = f' You can tell the customer: "{wording}"' if wording else ""
                 return answer(
                     f"BLOCKED by {decision.rule_id}: {decision.reason} Explain this to the "
-                    "customer; do not retry the same call.",
+                    f"customer; do not retry the same call.{say}",
                     events,
                 )
             if decision.outcome == "NEEDS_APPROVAL":
