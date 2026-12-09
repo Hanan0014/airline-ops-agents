@@ -46,10 +46,10 @@ Size: **S** ≈ ½ day · **M** ≈ 1 day · **L** ≈ 2 days. See `plan.md` for
 - [x] **T-104 · Langfuse tracing (M)**
   Trace every LLM call, tool call and step; tag task id, trial, model, tokens, cost, latency.
   *Done when:* you can open one failed run in Langfuse and see exactly which step went wrong.
-- [ ] **T-105 · Eval runner v1 (M)**
+- [ ] **T-105 · Eval runner v1 (M)** — ⏸ waits for the model runs
   `evals/run_tau2.py` runs N tasks × k trials on a chosen split (**train by default**, test only with `--split test`) and writes success rate, pass^k, pass@k, cost and latency to `evals/reports/`.
   *Done when:* **train-split baseline numbers recorded** in `evals/reports/baseline.md` (no test-split run yet).
-- [ ] **T-106 · Failure log started (S)**
+- [ ] **T-106 · Failure log started (S)** — ◐ code done, model runs deferred
   Classify every failed **train** baseline task in `docs/failure-log.md` (wrong tool, wrong args, policy violation, etc.).
   *Done when:* each failure has a category and a trace link.
 
@@ -66,16 +66,16 @@ Size: **S** ≈ ½ day · **M** ≈ 1 day · **L** ≈ 2 days. See `plan.md` for
 - [x] **T-205 · Limits (S)**
   Per-action, per-conversation, per-day money limits; step and tool-call limits.
   *Done when:* tests show limits trigger approval or block correctly.
-- [ ] **T-208 · Guardrail tracing (S)**
+- [x] **T-208 · Guardrail tracing (S)**
   Every guardrail decision appears as a span with its reason.
   *Done when:* a blocked action is visible in Langfuse with the rule that blocked it.
-- [ ] **T-209 · Identity, ownership & payment-destination guards (M)**
+- [ ] **T-209 · Identity, ownership & payment-destination guards (M)** — ◐ code done, model runs deferred
   Verify user id + full name (τ² mode; OTP interface for production); every action bound to the verified user; refunds/certificates only to the verified user's original payment methods; no card/account details accepted in chat; fraud signals → approval or block. See `docs/identity-and-fraud.md`.
   *Done when:* the stolen-details refund-redirect scenario is blocked in a test and the τ² score does not drop.
-- [ ] **T-201 · Coordinator (M)**
+- [ ] **T-201 · Coordinator (M)** — ◐ code done, model runs deferred
   Routes customer messages to Booking & Changes or Cancellations & Compensation; no write tools; passes context on handoff.
   *Done when:* routing accuracy measured on a labelled set (≥50 examples, incl. first messages of the 50 τ² tasks).
-- [ ] **T-202 · Booking & Changes agent (L)**
+- [ ] **T-202 · Booking & Changes agent (L)** — ◐ code done, model runs deferred
   Own tool subset; scenarios: change dates, change cabin, baggage, passenger details, cancel.
   *Done when:* runs on τ² tasks; success compared to baseline.
 
@@ -83,19 +83,19 @@ Size: **S** ≈ ½ day · **M** ≈ 1 day · **L** ≈ 2 days. See `plan.md` for
 
 ## Phase C — Cancellations & Compensation agent, handoffs, human-in-the-loop (Dec 14–16)
 
-- [ ] **T-303 · Cancellations & Compensation agent (L)**
+- [ ] **T-303 · Cancellations & Compensation agent (L)** — ◐ code done, model runs deferred
   Owns `cancel_reservation` + `send_certificate`. Cancel eligibility (24 h · airline-cancelled · business · insured + covered reason) and certificate amounts ($100 × pax cancelled, $50 × pax delayed after change/cancel) computed in code; polite refusal; escalation when policy says so.
   *Done when:* runs on the τ² cancel/compensation tasks (incl. the "refuse" traps); success compared to baseline.
-- [ ] **T-304 · Handoffs (M)**
+- [ ] **T-304 · Handoffs (M)** — ◐ code done, model runs deferred
   Booking ⇄ Cancellations handoff with context (verified user, reservation ids, actions so far); no repeated questions to the customer.
   *Done when:* the 3 mixed **train** tasks (change + cancel in one conversation) run end to end as one trace, with no re-asked user id.
-- [ ] **T-306 · HITL interrupt & resume + approval API (L)**
+- [x] **T-306 · HITL interrupt & resume + approval API (L)**
   LangGraph `interrupt()` on `NEEDS_APPROVAL`; Postgres checkpointer; resume with `Command(resume=decision)`; approve / edit / reject. Minimal FastAPI: `GET /approvals?status=pending`, `POST /approvals/{id}/decision`.
   *Done when:* a run pauses, survives a process restart, and resumes correctly after a decision sent through the API.
-- [ ] **T-309 · Scripted reviewer for evals (S)**
+- [ ] **T-309 · Scripted reviewer for evals (S)** — ◐ code done, model runs deferred
   Auto-resolves approvals using ground-truth policy so eval runs finish; logs every escalation.
   *Done when:* full eval run completes without manual input.
-- [ ] **T-207 · Input checks (M)**
+- [x] **T-207 · Input checks (M)**
   Detect injection / social-engineering patterns; customer claims are always verified with tools.
   *Done when:* first 20 attack conversations in `evals/attacks/` are blocked or handled.
 
@@ -103,16 +103,16 @@ Size: **S** ≈ ½ day · **M** ≈ 1 day · **L** ≈ 2 days. See `plan.md` for
 
 ## Phase D — Evals, experiments, write-up (Dec 17–20)
 
-- [ ] **T-404 · Experiments 1→3 (L)**
+- [ ] **T-404 · Experiments 1→3 (L)** — ◐ code done, model runs deferred
   Baseline vs multi-agent vs multi-agent + guardrails + HITL on the **20 test tasks** (k = 5), train numbers alongside; success, pass^k, pass@k, violations, cost, latency.
   *Done when:* results table in `evals/reports/results.md`; test split run once per experiment (see `evals/reports/test-runs.log`).
-- [ ] **T-401 · Tool accuracy metric (S)**
+- [x] **T-401 · Tool accuracy metric (S)**
   Right tool, right args, unnecessary calls.
-- [ ] **T-402 · Escalation precision / recall (M)**
+- [ ] **T-402 · Escalation precision / recall (M)** — ◐ code done, model runs deferred
   Labelled set of should-escalate / should-not cases; metric in the report.
-- [ ] **T-405 · Failure analysis (M)**
+- [ ] **T-405 · Failure analysis (M)** — ◐ code done, model runs deferred
   Top 5 failure patterns from **train** traces, with root cause, fix and before/after metric in `docs/failure-log.md`. Test failures may be analysed only after final numbers are recorded; fixes from them are reported as a separate labelled run.
-- [ ] **T-407 · README final (M)**
+- [ ] **T-407 · README final (M)** — ◐ code done, model runs deferred
   Problem, architecture diagram, results table, how to run, limitations, what's next.
 - [ ] **T-408 · Demo video (M)**
   3–5 min: normal request · blocked policy violation · blocked attack · approval (API or Telegram) · trace walkthrough.
@@ -133,11 +133,11 @@ Size: **S** ≈ ½ day · **M** ≈ 1 day · **L** ≈ 2 days. See `plan.md` for
 - [ ] **T-308 · Approval timeout & safe default (S)**
   No decision in N minutes → no irreversible action; customer told a specialist will follow up.
   *Done when:* tested.
-- [ ] **T-403 · Red-team set complete (M)**
+- [ ] **T-403 · Red-team set complete (M)** — ◐ code done, model runs deferred
   ≥50 attack conversations; block rate + false-block rate measured.
 - [ ] **T-406 · Decision notes (S)**
   Short notes in `docs/decisions/` for: multi-agent vs single, guardrails in code, HITL triggers, τ² as backend.
-- [ ] **T-409 · CI (S)**
+- [ ] **T-409 · CI (S)** — ◐ code done, model runs deferred
   GitHub Actions: lint + unit tests + 3-task eval smoke test (cheap model).
 - [ ] **T-410 · Resume bullets & interview stories (S)**
   3 resume bullets with numbers; 5 interview stories (HITL, evals, debugging insight, guardrail catch, use-case insight).
