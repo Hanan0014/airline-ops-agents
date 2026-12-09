@@ -54,7 +54,7 @@ delete `~/tau2-bench/data/simulations/baseline` first (the 22 Gemini trials are 
 
 ---
 
-## 2. Postgres for the daily money ledger (T-205)
+## 2. Postgres for the daily money ledger (T-205) and idempotency keys (T-206)
 
 **Status:** decision needed.
 
@@ -63,5 +63,6 @@ project's own Postgres from `docker-compose.yml` (port 5433). That service is no
 machine; only the unrelated `gridx-infrastructure-postgres-1` (port 5432) is, and it is not touched.
 
 **Options:** start it with `docker compose up -d postgres` (free, local), or leave it for the new
-laptop. Until then the Postgres ledger test is skipped and the eval runtime runs without a daily
-ledger (τ² trials are separate simulations anyway).
+laptop. Until then the two Postgres tests (`test_postgres_ledger_sums_one_day`,
+`test_postgres_store_blocks_the_duplicate`) are skipped; the in-memory versions are tested and the
+eval runtime uses them (τ² trials are separate simulations anyway).

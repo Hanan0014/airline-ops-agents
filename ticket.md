@@ -121,7 +121,7 @@ Size: **S** ≈ ½ day · **M** ≈ 1 day · **L** ≈ 2 days. See `plan.md` for
 
 ## Stretch — only if a phase finishes early
 
-- [ ] **T-206 · Idempotency (S)**
+- [x] **T-206 · Idempotency (S)**
   Every write gets an idempotency key stored in Postgres; duplicates rejected.
   *Done when:* a retried refund is blocked in a test.
 - [ ] **T-305 · Plan check (S)**

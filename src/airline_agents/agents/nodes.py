@@ -7,7 +7,9 @@
   call is answered with an error inside the graph — it never reaches τ² or the backend.
   With `guardrails=True` every write also goes through the policy pipeline (guardrails/pipeline):
   BLOCK → the reason comes back as the tool result; NEEDS_APPROVAL → `approver` decides, or the
-  run pauses with {"kind": "approval", ...} for a human. Every result updates `facts`.
+  run pauses with {"kind": "approval", ...} for a human. With an `idempotency` store a write is
+  claimed right before it runs, so a retried or duplicated write is blocked (IDEM-01) and gets
+  the original result. Every result updates `facts`.
 """
 
 from __future__ import annotations
@@ -23,6 +25,11 @@ from langgraph.types import interrupt
 
 from airline_agents.agents.specialist import AgentState
 from airline_agents.guardrails.facts import facts_from_result
+from airline_agents.guardrails.idempotency import (
+    IdempotencyStore,
+    action_keys,
+    duplicate_message,
+)
 from airline_agents.guardrails.limits import MoneyLedger, MoneyLimits, payout_from_result
 from airline_agents.guardrails.permissions import BASELINE, check_permission, log_block
 from airline_agents.guardrails.pipeline import Approver, approval_request, check_write
@@ -47,6 +54,7 @@ def make_tools_node(
     approver: Approver | None = None,
     money_limits: MoneyLimits | None = None,
     ledger: MoneyLedger | None = None,
+    idempotency: IdempotencyStore | None = None,
 ) -> Callable[[AgentState, RunnableConfig], dict[str, Any]]:
     def tools(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
         message = state["messages"][-1]
@@ -109,11 +117,35 @@ def make_tools_node(
                         events,
                     )
 
+        keys: tuple[str, ...] = ()
+        if idempotency is not None and TOOLS[name].is_write:
+            thread = str(config.get("configurable", {}).get("thread_id", ""))
+            keys = action_keys(thread, name, args)
+            claim = idempotency.claim(keys, tool=name, conversation_id=thread, call_id=call["id"])
+            if not claim.new:
+                log.warning("guardrail=idempotency action=BLOCK tool=%s", name)
+                events.append(
+                    {
+                        "guardrail": "idempotency",
+                        "action": "BLOCK",
+                        "rule_id": "IDEM-01",
+                        "reason": "duplicate action",
+                        "agent": agent,
+                        "tool": name,
+                    }
+                )
+                return answer(duplicate_message(claim), events)
+
         if run_tool is not None:
             result = run_tool(name, args)
         else:
             result = interrupt({"kind": "tool_call", "id": call["id"], "name": name, "args": args})
         record_tool_call(config, name, args, result)
+        if keys:
+            if result.startswith("Error"):
+                idempotency.release(keys)  # nothing happened: the call may be retried
+            else:
+                idempotency.complete(keys, result)
         delta = facts_from_result(name, args, result)
         if delta["done"]:
             before = (

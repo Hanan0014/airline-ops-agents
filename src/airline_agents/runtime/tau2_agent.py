@@ -35,6 +35,7 @@ from airline_agents.agents.baseline import build_baseline_graph, start_input
 from airline_agents.agents.graph import build_multiagent_graph
 from airline_agents.agents.specialist import DEFAULT_LIMITS, Limits, ToolCallingModel
 from airline_agents.config import ModelConfig, Role, get_model_config, is_local
+from airline_agents.guardrails.idempotency import InMemoryIdempotencyStore
 from airline_agents.guardrails.pipeline import auto_approve
 from airline_agents.llm import build_chat_model
 from airline_agents.observability.tracing import (
@@ -55,7 +56,11 @@ multiagent_graph = partial(build_multiagent_graph, stubbed=STUBBED_SPECIALISTS)
 # traced as such) until the scripted reviewer lands in T-306.
 GUARDED_AGENT_NAME = "airline_ops_guarded"
 guarded_graph = partial(
-    build_multiagent_graph, stubbed=STUBBED_SPECIALISTS, guardrails=True, approver=auto_approve
+    build_multiagent_graph,
+    stubbed=STUBBED_SPECIALISTS,
+    guardrails=True,
+    approver=auto_approve,
+    idempotency=InMemoryIdempotencyStore(),  # keys are per conversation (thread id)
 )
 GraphBuilder = Callable[..., Any]  # (model, *, policy, limits, checkpointer) -> compiled graph
 DEFAULT_GREETING = "Hi! How can I help you today?"

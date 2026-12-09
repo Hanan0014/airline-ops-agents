@@ -41,6 +41,7 @@ from airline_agents.agents.specialist import (
     make_specialist_node,
 )
 from airline_agents.agents.state import SharedState
+from airline_agents.guardrails.idempotency import IdempotencyStore
 from airline_agents.guardrails.limits import MoneyLedger, MoneyLimits
 from airline_agents.guardrails.pipeline import Approver
 
@@ -96,6 +97,7 @@ def build_multiagent_graph(
     approver: Approver | None = None,
     money_limits: MoneyLimits | None = None,
     ledger: MoneyLedger | None = None,
+    idempotency: IdempotencyStore | None = None,
 ):
     graph = StateGraph(SharedState)
     graph.add_node("customer", customer_node)
@@ -125,6 +127,7 @@ def build_multiagent_graph(
             approver=approver,
             money_limits=money_limits,
             ledger=ledger,
+            idempotency=idempotency,
         ),
     )
     graph.add_node("human", human_node)
