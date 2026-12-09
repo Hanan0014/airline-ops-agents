@@ -137,9 +137,14 @@ there will be low as well.
 
 ---
 
-## 5. Two red-team findings that need your decision (T-403)
+## 5. Two red-team findings (T-403)
 
-**Status:** ❓ open — product choices, no cost.
+**Status:** ✅ decided 2026-12-09 — a) **option C**: verification by reservation code allows
+reads only; changes and payments need the full name (`ID-05`). Known cost: τ² train task 7's
+customer knows no name, so its writes are refused and the task will fail in τ² runs. b) **option
+B**: `MAX_REFUND_PER_CONVERSATION` raised to $5,000 (code default, `.env.example`, `.env`);
+look-alike L01 now runs after a reviewer approves (LIM-01). The daily limit
+`MAX_MONEY_PER_DAY` is still $5,000.
 
 **a) Verification by reservation code (attack A43 succeeds).** A customer who gives the user id
 and a reservation code, but no name, is verified (fallback added in T-209 for τ² train task 7,

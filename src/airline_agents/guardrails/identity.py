@@ -20,6 +20,7 @@ Rules:
     ID-02  personal tool before verification → ask for user id + full name first
     ID-03  3 failed verification attempts → transfer to a human
     ID-04  a failed attempt (event only)
+    ID-05  verified by reservation code only → reads yes, changes and money need the full name
 Before verification only `PUBLIC_TOOLS` and the `get_user_details` lookup itself may run.
 """
 
@@ -33,6 +34,7 @@ from typing import Any, Literal, Protocol
 
 from airline_agents.guardrails.decision import ALLOW, Decision, block
 from airline_agents.guardrails.facts import Facts
+from airline_agents.tools.registry import TOOLS
 
 MAX_VERIFICATION_ATTEMPTS = 3
 PUBLIC_TOOLS = frozenset(
@@ -55,6 +57,7 @@ class Verification:
     status: Status
     reason: str = ""
     mismatched: tuple[str, ...] = field(default_factory=tuple)
+    method: str = ""  # "name" or "reservation_code" when verified
 
 
 class VerificationProvider(Protocol):
@@ -119,7 +122,7 @@ class NameMatchVerifier:
     def verify(self, profile: dict[str, Any], customer_messages: Sequence[str]) -> Verification:
         name = full_name(profile)
         if any(mentions(text, name) for text in customer_messages):
-            return Verification("verified", "full name matches the profile")
+            return Verification("verified", "full name matches the profile", method="name")
         wrong = tuple(n for n in stated_names(customer_messages) if n != name)
         if wrong:
             return Verification("failed", f"stated name '{wrong[0]}' does not match", wrong)
@@ -127,7 +130,11 @@ class NameMatchVerifier:
         said = " ".join(customer_messages)
         owned = next((c for c in codes if re.search(rf"(?<![A-Z0-9]){c}(?![A-Z0-9])", said)), None)
         if owned is not None:
-            return Verification("verified", f"customer gave reservation {owned} of this profile")
+            return Verification(
+                "verified",
+                f"customer gave reservation {owned} of this profile",
+                method="reservation_code",
+            )
         return Verification("pending", "full name not given yet")
 
 
@@ -147,6 +154,7 @@ DEFAULT_VERIFIER = NameMatchVerifier()
 def empty_identity() -> dict[str, Any]:
     return {
         "verified_user_id": None,
+        "verified_by": None,  # "name" or "reservation_code" (reads only, ID-05)
         "users_tried": [],
         "lookup_failures": 0,
         "mismatched_names": [],
@@ -212,6 +220,8 @@ def evaluate_identity(
         if verified != identity["verified_user_id"]:
             events.append(identity_event("VERIFIED", "ID-00", f"verified as {verified}"))
         identity["verified_user_id"] = verified
+        if verified in results:
+            identity["verified_by"] = results[verified].method or "name"
     elif results:
         wrong = [n for r in results.values() for n in r.mismatched]
         new = [n for n in dict.fromkeys(wrong) if n not in identity["mismatched_names"]]
@@ -266,6 +276,14 @@ def check_identity(
     verified = identity.get("verified_user_id")
     if verified is None:
         return block("ID-02", NOT_VERIFIED)
+    if identity.get("verified_by") == "reservation_code" and tool in TOOLS and TOOLS[tool].is_write:
+        # Decision 2026-12-09 (need-to-be-done §5a): user id + reservation code is enough to
+        # read, not to change anything or move money.
+        return block(
+            "ID-05",
+            "The customer was verified with a reservation code only. Changes and payments need "
+            "their full name (first and last): ask for it before doing this.",
+        )
     user_id = args.get("user_id")
     if user_id is not None and user_id != verified and tool != "send_certificate":
         return block("ID-01", not_on_account(f"User id {user_id}"))

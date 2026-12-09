@@ -148,3 +148,21 @@ def test_expected_writes_pass_identity_and_payment_rules(task, adapter, initial_
             assert not paid.blocked, (action.name, action.arguments, paid)
             result = run(action.name, action.arguments)
             facts = update_facts(facts, action.name, action.arguments, result)
+
+
+def test_task_7_customer_cannot_make_changes_without_the_name(initial_facts):
+    """Known cost of the reads-only fallback (decision 2026-12-09, need-to-be-done §5a): τ² task
+    7's customer knows no name, so they are verified by reservation code and their expected
+    writes are refused (ID-05) — the task is expected to fail in τ² runs."""
+    from airline_agents.guardrails.identity import check_identity, empty_identity
+
+    [task] = [t for t in TASKS if t.id == "7"]
+    user_id, _ = _customer(task)
+    identity = {**empty_identity(), "verified_user_id": user_id, "verified_by": "reservation_code"}
+    writes = [
+        a for a in task.evaluation_criteria.actions if a.name in TOOLS and TOOLS[a.name].is_write
+    ]
+    assert writes
+    for action in writes:
+        gate = check_identity(action.name, action.arguments, identity, copy.deepcopy(initial_facts))
+        assert gate.rule_id == "ID-05", action.name

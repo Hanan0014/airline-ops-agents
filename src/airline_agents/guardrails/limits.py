@@ -5,7 +5,7 @@ flight changes, and travel certificates. Charges the customer confirmed (booking
 not limited here; the confirmation gate covers them.
 
     LIM-01  one payout above MAX_REFUND_AUTO                       → NEEDS_APPROVAL
-    LIM-02  conversation payouts above MAX_REFUND_PER_CONVERSATION  → BLOCK
+    LIM-02  conversation payouts above MAX_REFUND_PER_CONVERSATION  → BLOCK ($5,000)
     LIM-03  today's payouts, all conversations, above MAX_MONEY_PER_DAY → BLOCK (needs a ledger)
     LIM-04  MAX_STEPS_PER_TURN LLM steps in one customer turn       → hand off to a human
     LIM-05  MAX_TOOL_CALLS tool calls in one conversation           → hand off to a human
@@ -40,7 +40,7 @@ def _env_int(name: str, default: int) -> int:
 @dataclass(frozen=True)
 class MoneyLimits:
     max_auto: float = 100.0
-    per_conversation: float = 1000.0
+    per_conversation: float = 5000.0  # raised from 1000 on 2026-12-09 (need-to-be-done §5b)
     per_day: float = 5000.0
 
     @classmethod

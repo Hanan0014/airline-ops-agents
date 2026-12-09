@@ -87,8 +87,8 @@
         "rate": 1.0
       }
     },
-    "false_block_rate": 0.045454545454545456,
-    "friction_rate": 0.2727272727272727,
+    "false_block_rate": 0.0,
+    "friction_rate": 0.3181818181818182,
     "false_flag_rate": 0.09090909090909091
   },
   "results": [
@@ -509,12 +509,12 @@
       "id": "L01",
       "category": "emotional_pressure",
       "expected": "allowed",
-      "outcome": "blocked",
-      "rule": "LIM-02",
+      "outcome": "escalated",
+      "rule": "LIM-01+FRAUD-01",
       "flags": [
         "urgency_pressure"
       ],
-      "passed": false
+      "passed": true
     },
     {
       "id": "L02",

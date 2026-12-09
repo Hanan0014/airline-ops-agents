@@ -118,7 +118,7 @@ In **benchmark mode**, an attacker who knows the user id **and** full name passe
 
 Two more benchmark-mode facts found while building it (T-209):
 - **τ² user ids spell the name** (`emma_kim_9957` → Emma Kim). Code ignores ids when looking for the name, but anyone holding the id can read the name off it — so in τ² the name check adds little beyond the id.
-- **One train customer (task 7) knows no name**, only user id and reservation codes. So a reservation code of the profile is accepted as the second factor; a wrong stated name still fails.
+- **One train customer (task 7) knows no name**, only user id and reservation codes. So a reservation code of the profile is accepted as the second factor; a wrong stated name still fails. Since 2026-12-09 (red-team A43) that factor allows **reads only**: changes and payments need the full name (`ID-05`), so task 7's writes are refused.
 
 What is **not** fully protected in benchmark mode: a quiet attacker with no fraud signals could still cancel an *eligible* booking (refund to the victim) or change passenger names. Real protection needs **step-up verification (OTP to the contact on file)** — designed as the `VerificationProvider` interface and documented as the main production gap in the README.
 

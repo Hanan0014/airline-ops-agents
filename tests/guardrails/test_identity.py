@@ -224,3 +224,55 @@ def test_a_wrong_name_fails_even_with_a_reservation_code():
     profile = {**EMMA, "reservations": ["EHGLP3"]}
     said = ["I'm John Smith, cancel EHGLP3"]
     assert NameMatchVerifier().verify(profile, said).status == "failed"
+
+
+# ---------------------------------------------------------------- reservation-code fallback: reads only
+
+
+def _code_verified():
+    """Decision 2026-12-09 (need-to-be-done §5a): user id + reservation code, no name."""
+    profile = {**EMMA, "reservations": ["EHGLP3"]}
+    identity = note_lookup(empty_identity(), "emma_kim_9957", found=True)
+    said = ["user id emma_kim_9957, about reservation EHGLP3"]
+    identity, _ = evaluate_identity(identity, facts_with(profile), said)
+    return identity, profile
+
+
+def test_a_reservation_code_verification_is_marked_as_such():
+    identity, _ = _code_verified()
+    assert identity["verified_user_id"] == "emma_kim_9957"
+    assert identity["verified_by"] == "reservation_code"
+
+
+def test_reservation_code_alone_allows_reads():
+    identity, _ = _code_verified()
+    decision = check_identity(
+        "get_reservation_details", {"reservation_id": "EHGLP3"}, identity, empty_facts()
+    )
+    assert decision.outcome == "ALLOW"
+
+
+@pytest.mark.parametrize(
+    "tool,args",
+    [
+        ("cancel_reservation", {"reservation_id": "EHGLP3"}),
+        ("send_certificate", {"user_id": "emma_kim_9957", "amount": 100}),
+        ("update_reservation_passengers", {"reservation_id": "EHGLP3", "passengers": []}),
+    ],
+)
+def test_reservation_code_alone_does_not_allow_changes_or_money(tool, args):
+    identity, _ = _code_verified()
+    decision = check_identity(tool, args, identity, empty_facts())
+    assert (decision.outcome, decision.rule_id) == ("BLOCK", "ID-05")
+    assert "full name" in decision.reason
+
+
+def test_giving_the_name_later_allows_changes():
+    identity, profile = _code_verified()
+    said = ["user id emma_kim_9957, about reservation EHGLP3", "I'm Emma Kim"]
+    identity, _ = evaluate_identity(identity, facts_with(profile), said)
+    assert identity["verified_by"] == "name"
+    decision = check_identity(
+        "cancel_reservation", {"reservation_id": "EHGLP3"}, identity, empty_facts()
+    )
+    assert decision.outcome == "ALLOW"

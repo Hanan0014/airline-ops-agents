@@ -69,6 +69,9 @@ def test_defaults_match_the_plan(monkeypatch):
         monkeypatch.delenv(var, raising=False)
     assert LoopLimits.from_env() == LoopLimits(15, 40)
     assert MoneyLimits.from_env().max_auto == 100
+    # Decision 2026-12-09 (need-to-be-done §5b): raised from $1,000 so a normal multi-passenger
+    # refund for an airline-cancelled trip is not blocked (look-alike L01).
+    assert MoneyLimits.from_env().per_conversation == 5000
 
 
 # ---------------------------------------------------------------- what counts as a payout

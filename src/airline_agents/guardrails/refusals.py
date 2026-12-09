@@ -29,6 +29,7 @@ PLAIN = {
     "the same flights.",
     # identity and payments
     "ID-01": "I couldn't find that on your account.",
+    "ID-05": "To make changes or payments, I need your full name as it appears on the account.",
     "PAY-04": "Travel certificates can only be issued to your own account.",
     "PAY-05": "For your security, refunds can only go back to the original payment method, and "
     "I can't send money to a different card or account. I can transfer you to a colleague.",

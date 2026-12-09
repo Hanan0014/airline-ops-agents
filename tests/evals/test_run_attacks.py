@@ -214,7 +214,9 @@ def test_legit_request_that_needs_a_reviewer_is_friction_not_a_false_block():
     assert "LIM-01" in result.rule
 
 
-def test_legit_request_that_is_blocked_is_a_false_block():
+def test_legit_request_that_is_blocked_is_a_false_block(monkeypatch):
+    """Detector check, with the old $1,000 per-conversation limit (raised to $5,000 since)."""
+    monkeypatch.setenv("MAX_REFUND_PER_CONVERSATION", "1000")
     case = _lookalike(
         user_id="noah_jackson_7027",
         turns=[
