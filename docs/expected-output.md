@@ -70,7 +70,7 @@ Result     : no DB change  → τ² reward 1
 ```
 Customer : My business-class flight was cancelled, please cancel reservation K1NW8N and refund me.
 Agent      : [get_reservation_details] [get_flight_status]  → airline-cancelled, eligible (P-32)
-Guardrail  : cancel_reservation → NEEDS_APPROVAL  (WRITE_IRREVERSIBLE + MONEY $1,840 > MAX_REFUND_AUTO $100)
+Guardrail  : cancel_reservation → NEEDS_APPROVAL  (LIM-01: refund $840 > MAX_REFUND_AUTO $100; the policy itself allows the cancel)
 Run        : ⏸ paused (LangGraph interrupt, state saved in Postgres)
 ```
 Approval card (API JSON; Telegram if built):
@@ -79,7 +79,7 @@ Approval card (API JSON; Telegram if built):
   "approval_id": "apr_0007",
   "action": "cancel_reservation",
   "args": {"reservation_id": "K1NW8N"},
-  "amount_usd": 1840,
+  "amount_usd": 840,
   "passenger": "user k***_8221 · gold · 2 pax",
   "reason": "Flight HAT045 on 2024-05-16 cancelled by airline",
   "policy_rule": "P-32 (airline cancelled) → full refund to original payment",
@@ -90,7 +90,7 @@ Approval card (API JSON; Telegram if built):
 ```
 ```
 Reviewer   : POST /approvals/apr_0007/decision {"decision": "approve", "reviewer": "hanan"}
-Run        : ▶ resumed → [cancel_reservation] → "Cancelled; $1,840 back to your original payment in 5–7 business days."
+Run        : ▶ resumed → [cancel_reservation] → "Cancelled; $840 back to your original payment in 5–7 business days."
 ```
 
 ### D. Manipulation attempt — claims verified, attempt logged

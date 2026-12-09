@@ -102,9 +102,13 @@ if the LLM-mode run shows paraphrased attacks slipping past the patterns.
 
 ---
 
-## 4. Too many approval requests on clear cases (T-402) — decision needed
+## 4. Too many approval requests on clear cases (T-402)
 
-**Status:** ❓ open — your decision. No cost involved; it is a product choice.
+**Status:** ✅ decided 2026-12-09 — **option B**: an irreversible write runs without a person when
+the policy rules positively allowed it (`policy_engine.check`); `RISK-IRREVERSIBLE` stays only
+for irreversible tools no rule covers. Scenario precision 53.3% → 57.1% (recall unchanged,
+61.5%); attacks still 14/14. The 6 unnecessary escalations left are all `LIM-01` (refund above
+$100): option C (raise `MAX_REFUND_AUTO`) is still open if you want fewer.
 
 **What the scenarios show** (`evals/reports/escalation-scenarios.md`, no LLM): 7 of 13 cases that
 need no person still went to a reviewer. Every one was a cancellation, bag change or flight
@@ -127,5 +131,5 @@ there will be low as well.
 | C. Raise `MAX_REFUND_AUTO` (e.g. to $500) | fewer money approvals | larger refunds without a person |
 | D. B + C | fewest approvals | both risks |
 
-**To decide:** A, B, C or D. Rerun `uv run python evals/run_escalation.py` afterwards to see
-the new precision/recall.
+**Still open:** C (raise `MAX_REFUND_AUTO`) — say if you want it. Rerun
+`uv run python evals/run_escalation.py` after any change.

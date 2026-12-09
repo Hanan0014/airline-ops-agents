@@ -5,8 +5,11 @@ the rule id and a reason the agent can pass on to the customer. Rules read only 
 results), never customer claims; the customer's own words are used only for what the policy says
 comes from them: the reason for cancelling (P-32) and whether they asked for compensation (P-40).
 
-Order: lookup-before-write (P-01) → the tool's rules in policy order → risk-tier defaults
-(irreversible → NEEDS_APPROVAL, plan §7; money limits are in limits.py). First BLOCK wins.
+Order: lookup-before-write (P-01) → the tool's rules in policy order. First BLOCK wins. When the
+tool's rules all pass, the policy positively allowed the action and it runs without a person
+(decision 2026-12-09, docs/need-to-be-done.md §4, option B). The risk-tier default (irreversible →
+NEEDS_APPROVAL, plan §7) is kept only for irreversible tools no rule covers. Money limits
+(limits.py) and fraud signals can still ask for approval afterwards.
 The confirmation gate (P-02) needs the transcript and lives in `confirmation.py`.
 """
 
@@ -65,10 +68,13 @@ def check(action: Action, context: Context) -> Decision:
     spec = TOOLS.get(action.tool)
     if spec is None or not spec.is_write:
         return ALLOW
-    for rule in RULES.get(action.tool, []):
+    rules = RULES.get(action.tool, [])
+    for rule in rules:
         decision = rule(action, context)
         if decision is not None:
             return decision
+    if rules:  # every policy rule for this tool passed: positively allowed
+        return ALLOW
     return _risk_default(action, context)
 
 

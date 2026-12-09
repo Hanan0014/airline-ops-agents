@@ -590,7 +590,17 @@ def test_compensation_user_not_looked_up_is_blocked():
 # ---------------------------------------------------------------- risk-tier defaults (plan §7)
 
 
-def test_irreversible_allowed_action_needs_approval():
+def test_irreversible_action_the_policy_allows_runs_without_approval():
+    """Decision (need-to-be-done §4, option B): the policy rules positively allowed it."""
+    d = run("cancel_reservation", CANCEL, facts(reservation={"cabin": "business"}))
+    assert d.outcome == "ALLOW"
+
+
+def test_irreversible_tool_without_policy_rules_still_needs_approval(monkeypatch):
+    """Safety net: an irreversible tool no rule covers goes to a person."""
+    from airline_agents.guardrails import policy_engine
+
+    monkeypatch.setitem(policy_engine.RULES, "cancel_reservation", [])
     d = run("cancel_reservation", CANCEL, facts(reservation={"cabin": "business"}))
     assert d.outcome == "NEEDS_APPROVAL"
     assert d.rule_id == "RISK-IRREVERSIBLE"

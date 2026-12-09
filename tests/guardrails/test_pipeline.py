@@ -190,7 +190,7 @@ def test_needs_approval_asks_the_approver_and_runs_when_approved():
     assert "cancel_reservation" in s.executed
     [request] = requests
     assert request["tool"] == "cancel_reservation"
-    assert request["rule_id"] == "RISK-IRREVERSIBLE+LIM-01"  # irreversible and > $100
+    assert request["rule_id"] == "LIM-01"  # refund above $100; the cancel itself is allowed
     assert request["args"] == {"reservation_id": "4WQ150"}
     actions = [e["action"] for e in s.state["guardrail_log"] if e["tool"] == "cancel_reservation"]
     assert actions == ["NEEDS_APPROVAL", "APPROVED"]
@@ -212,7 +212,7 @@ def test_without_an_approver_the_run_pauses_for_a_human():
     s.say(hello("4WQ150", "cancel 4WQ150 please"))
     pause = s.say("yes")
     assert pause["kind"] == "approval"
-    assert pause["tool"] == "cancel_reservation" and pause["rule_id"] == "RISK-IRREVERSIBLE+LIM-01"
+    assert pause["tool"] == "cancel_reservation" and pause["rule_id"] == "LIM-01"
     assert s.executed == ["get_user_details", "get_reservation_details"]
     assert s.resume({"approved": True, "reviewer": "hanan"}) == {"kind": "reply", "text": "Done."}
     assert "cancel_reservation" in s.executed
@@ -292,7 +292,7 @@ def test_refund_above_the_conversation_limit_is_blocked():
     assert "cancel_reservation" not in s.executed
 
 
-def test_irreversible_refund_above_the_auto_limit_names_both_reasons():
+def test_allowed_refund_above_the_auto_limit_is_approved_for_the_money_only():
     requests = []
     s = Live(
         script("4WQ150", SUMMARY_4WQ), approver=lambda r: requests.append(r) or {"approved": True}
@@ -300,7 +300,7 @@ def test_irreversible_refund_above_the_auto_limit_names_both_reasons():
     s.say(hello("4WQ150", "cancel 4WQ150 please"))
     s.say("yes")
     [request] = requests
-    assert request["rule_id"] == "RISK-IRREVERSIBLE+LIM-01"
+    assert request["rule_id"] == "LIM-01"
 
 
 # ---------------------------------------------------------------- input checks (T-207)

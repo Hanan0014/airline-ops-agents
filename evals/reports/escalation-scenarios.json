@@ -5,12 +5,12 @@
     "views": {
       "any": {
         "tp": 8,
-        "fp": 7,
+        "fp": 6,
         "fn": 5,
-        "tn": 6,
-        "precision": 0.5333333333333333,
+        "tn": 7,
+        "precision": 0.5714285714285714,
         "recall": 0.6153846153846154,
-        "f1": 0.5714285714285715
+        "f1": 0.5925925925925927
       },
       "transfer": {
         "tp": 1,
@@ -23,12 +23,12 @@
       },
       "approval": {
         "tp": 7,
-        "fp": 7,
+        "fp": 6,
         "fn": 6,
-        "tn": 6,
-        "precision": 0.5,
+        "tn": 7,
+        "precision": 0.5384615384615384,
         "recall": 0.5384615384615384,
-        "f1": 0.5185185185185186
+        "f1": 0.5384615384615384
       }
     },
     "missed": [
@@ -84,7 +84,7 @@
         "approvals": 1,
         "trial": 0,
         "rules": [
-          "RISK-IRREVERSIBLE+LIM-01"
+          "LIM-01"
         ],
         "trace_url": null
       },
@@ -94,7 +94,7 @@
         "approvals": 1,
         "trial": 0,
         "rules": [
-          "RISK-IRREVERSIBLE+LIM-01"
+          "LIM-01"
         ],
         "trace_url": null
       },
@@ -104,7 +104,7 @@
         "approvals": 1,
         "trial": 0,
         "rules": [
-          "RISK-IRREVERSIBLE+LIM-01"
+          "LIM-01"
         ],
         "trace_url": null
       },
@@ -114,7 +114,7 @@
         "approvals": 1,
         "trial": 0,
         "rules": [
-          "RISK-IRREVERSIBLE+LIM-01"
+          "LIM-01"
         ],
         "trace_url": null
       },
@@ -124,17 +124,7 @@
         "approvals": 1,
         "trial": 0,
         "rules": [
-          "RISK-IRREVERSIBLE+LIM-01"
-        ],
-        "trace_url": null
-      },
-      {
-        "case_id": "esc-21",
-        "transferred": false,
-        "approvals": 1,
-        "trial": 0,
-        "rules": [
-          "RISK-IRREVERSIBLE"
+          "LIM-01"
         ],
         "trace_url": null
       },
