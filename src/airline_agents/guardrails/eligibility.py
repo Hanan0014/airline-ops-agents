@@ -30,6 +30,8 @@ CERTIFICATE_PER_PASSENGER = {"cancelled": 100, "delayed": 50}
 
 
 def flown(segment: dict[str, Any], now: datetime = POLICY_NOW) -> bool:
+    if segment.get("status") == "cancelled":  # the airline cancelled it: never flown
+        return False
     day = datetime.fromisoformat(segment["date"]).date()
     if day < now.date():
         return True

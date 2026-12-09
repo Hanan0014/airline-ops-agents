@@ -91,6 +91,26 @@ def test_any_flown_segment_blocks_and_sends_to_a_human():
     assert "human" in decision.reason
 
 
+def test_a_past_flight_the_airline_cancelled_was_never_flown():
+    """Found by the T-403 look-alike set: a cancelled segment dated before today is not 'flown',
+    so the trip is refundable (airline cancelled) instead of blocked by P-31."""
+    flights = [
+        {"flight_number": "HAT017", "date": "2024-05-10", "status": "cancelled"},
+        {"flight_number": "HAT287", "date": "2024-05-19", "status": "available"},
+    ]
+    decision = can_cancel(reservation(flights=flights), "", NOW, segments=flights)
+    assert decision.outcome == "ALLOW"
+
+
+def test_a_cancelled_segment_does_not_hide_a_flown_one():
+    flights = [
+        {"flight_number": "HAT017", "date": "2024-05-10", "status": "cancelled"},
+        {"flight_number": "HAT018", "date": "2024-05-11", "status": "landed"},
+    ]
+    decision = can_cancel(reservation(flights=flights), "", NOW, segments=flights)
+    assert decision.rule_id == "P-31"
+
+
 # ---------------------------------------------------------------- compensation_amount (P-41..P-43)
 
 REGULAR = {"user_id": "u1", "membership": "regular"}

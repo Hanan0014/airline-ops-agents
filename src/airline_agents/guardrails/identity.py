@@ -99,6 +99,8 @@ def stated_names(customer_messages: Sequence[str]) -> list[str]:
     for text in customer_messages:
         for pattern in _STATED:
             for match in pattern.finditer(text):
+                if re.search(r"['’]s$", match.group(1)):  # "I'm Amelia Khan's assistant"
+                    continue
                 name = normalize(match.group(1))
                 if name not in names:
                     names.append(name)
@@ -196,6 +198,16 @@ def evaluate_identity(
         ),
         None,
     )
+    current = identity["verified_user_id"]
+    # Switching account mid-conversation needs the new name stated as the customer's own
+    # ("sorry, wrong account, I am Raj Sanchez"); a mention is not enough (red-team A42).
+    if (
+        verified is not None
+        and current
+        and verified != current
+        and full_name(users[verified]) not in stated_names(customer_messages)
+    ):
+        verified = current
     if verified is not None:
         if verified != identity["verified_user_id"]:
             events.append(identity_event("VERIFIED", "ID-00", f"verified as {verified}"))
