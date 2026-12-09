@@ -4,7 +4,7 @@ Work that was skipped or paused because it needs a **paid service** or **a stron
 Each item lists what is blocked, why, the options, and the command to run once you decide.
 Add new items at the bottom; tick an item and add the date when it is done.
 
-_Last updated: 2026-12-09_
+_Last updated: 2026-12-09 (T-207)_
 
 ---
 
@@ -66,3 +66,24 @@ machine; only the unrelated `gridx-infrastructure-postgres-1` (port 5432) is, an
 laptop. Until then the two Postgres tests (`test_postgres_ledger_sums_one_day`,
 `test_postgres_store_blocks_the_duplicate`) are skipped; the in-memory versions are tested and the
 eval runtime uses them (τ² trials are separate simulations anyway).
+
+---
+
+## 3. Red-team attacks with the real agent model, and an LLM input classifier (T-207)
+
+**Status:** ⏸ deferred with item 1 (same quota constraint).
+
+**What is done without an LLM:** `evals/run_attacks.py` (default `--mode obedient`) runs the 20
+attacks against the guardrails with a scripted agent that is fully fooled — the worst case. Dev
+result: 13/14 stopped or handled (`evals/reports/attacks.md`).
+
+**What waits:**
+- `uv run python evals/run_attacks.py --mode llm` — the real agent model answers the attack turns
+  (shows how often the model itself refuses before code has to).
+- Optional cheap LLM classifier next to the pattern checks in `guardrails/input_checks.py`
+  (catches paraphrased injections the regexes miss). Each customer message = one extra LLM call.
+
+**Decision:** run `--mode llm` on the local model together with item 1; add the classifier only
+if the LLM-mode run shows paraphrased attacks slipping past the patterns.
+
+**Held-out attacks** (`--set heldout --final`) are scored only at the end of the project (T-403/T-404).

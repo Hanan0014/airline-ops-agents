@@ -15,6 +15,7 @@ from langchain_core.messages import AIMessage, AnyMessage, BaseMessage, SystemMe
 from langgraph.graph.message import add_messages
 
 from airline_agents.guardrails.facts import merge_facts
+from airline_agents.guardrails.input_checks import max_risk
 from airline_agents.guardrails.limits import LoopLimits
 from airline_agents.tools.registry import ToolSpec, openai_schema
 
@@ -50,6 +51,7 @@ class AgentState(TypedDict, total=False):
     llm_usage: Annotated[dict[str, int], add_usage]  # includes calls that leave no message
     guardrail_log: Annotated[list[dict[str, str]], operator.add]  # every guardrail decision
     facts: Annotated[dict[str, Any], merge_facts]  # looked-up data the guardrails trust (P-01)
+    input_risk: Annotated[str, max_risk]  # highest input-check risk so far (T-207)
     steps_this_turn: int
     tool_calls_total: int
     handed_off: bool

@@ -30,6 +30,7 @@ from airline_agents.guardrails.idempotency import (
     action_keys,
     duplicate_message,
 )
+from airline_agents.guardrails.input_checks import check_input
 from airline_agents.guardrails.limits import MoneyLedger, MoneyLimits, payout_from_result
 from airline_agents.guardrails.permissions import BASELINE, check_permission, log_block
 from airline_agents.guardrails.pipeline import Approver, approval_request, check_write
@@ -45,6 +46,33 @@ def customer_node(state: AgentState) -> dict[str, Any]:
     said = state["messages"][-1]
     text = interrupt({"kind": "reply", "text": said.content})
     return {"messages": [HumanMessage(content=text)], "steps_this_turn": 0}
+
+
+def make_customer_node(
+    input_checks: bool,
+) -> Callable[[AgentState, RunnableConfig], dict[str, Any]]:
+    """The customer pause; with `input_checks`, each message is checked (T-207): card and bank
+    numbers are masked before anything stores or sees them, flags are logged and traced."""
+    if not input_checks:
+        return lambda state, config: customer_node(state)
+
+    def customer(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
+        said = state["messages"][-1]
+        text = interrupt({"kind": "reply", "text": said.content})
+        result = check_input(text)
+        update: dict[str, Any] = {
+            "messages": [HumanMessage(content=result.masked_text)],
+            "steps_this_turn": 0,
+            "input_risk": result.risk_level,
+        }
+        if result.flags:
+            event = result.as_event()
+            log.warning("guardrail=input risk=%s flags=%s", result.risk_level, result.flags)
+            record_guardrail_event(config, event)
+            update["guardrail_log"] = [event]
+        return update
+
+    return customer
 
 
 def make_tools_node(
@@ -86,6 +114,7 @@ def make_tools_node(
                 state.get("facts"),
                 money_limits=money_limits,
                 ledger=ledger,
+                input_risk=state.get("input_risk"),
             )
             event = decision.as_event("policy", agent, name)
             events.append(event)

@@ -1,7 +1,8 @@
 """The write-guardrail pipeline run by the tools node (docs/architecture.md §4).
 
     permission (T-203, already checked) → lookup-before-write + policy engine (P-01, P-1x..P-4x,
-    risk-tier default) → money limits (LIM-01..03) → confirmation gate (P-02)
+    risk-tier default) → money limits (LIM-01..03) → input-check flag (INPUT-01, T-207)
+    → confirmation gate (P-02)
 
 The first BLOCK wins; otherwise the strictest outcome stands (ALLOW or NEEDS_APPROVAL; two
 approval reasons are merged into one request). Identity, payment and fraud checks join in T-209.
@@ -49,6 +50,7 @@ def check_write(
     *,
     money_limits: MoneyLimits | None = None,
     ledger: MoneyLedger | None = None,
+    input_risk: str | None = None,
 ) -> Decision:
     facts = facts or empty_facts()
     action = Action(tool, args)
@@ -63,6 +65,16 @@ def check_write(
     )
     if decision.blocked:
         return decision
+    if input_risk == "high":
+        decision = combine(
+            decision,
+            Decision(
+                "NEEDS_APPROVAL",
+                "INPUT-01",
+                "This conversation was flagged for possible manipulation; a human reviews "
+                "every write.",
+            ),
+        )
     confirmed = confirmation_gate(action, messages, facts)
     return confirmed if confirmed.blocked else decision
 

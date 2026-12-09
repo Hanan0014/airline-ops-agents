@@ -29,7 +29,12 @@ from airline_agents.agents.booking import NAME as BOOKING
 from airline_agents.agents.booking import booking_prompt, make_booking_node
 from airline_agents.agents.coordinator import NAME as COORDINATOR
 from airline_agents.agents.coordinator import make_coordinator_node
-from airline_agents.agents.nodes import ToolRunner, customer_node, make_tools_node, wants_tool
+from airline_agents.agents.nodes import (
+    ToolRunner,
+    make_customer_node,
+    make_tools_node,
+    wants_tool,
+)
 from airline_agents.agents.prompts import policy_for
 from airline_agents.agents.roles import SPECIALISTS, tools_for
 from airline_agents.agents.specialist import (
@@ -100,7 +105,7 @@ def build_multiagent_graph(
     idempotency: IdempotencyStore | None = None,
 ):
     graph = StateGraph(SharedState)
-    graph.add_node("customer", customer_node)
+    graph.add_node("customer", make_customer_node(input_checks=guardrails))
     graph.add_node(
         COORDINATOR,
         make_coordinator_node(model, limits),
