@@ -64,20 +64,16 @@ delete `~/tau2-bench/data/simulations/baseline` first (the 22 Gemini trials are 
 
 ---
 
-## 2. Postgres for the money ledger (T-205), idempotency keys (T-206) and audit log (T-208)
+## 2. Postgres for the money ledger (T-205), idempotency keys (T-206), audit log (T-208) and approvals (T-306)
 
-**Status:** decision needed.
+**Status:** ✅ resolved 2026-12-09 — you chose to start it for T-306.
 
-**Why:** the per-day payout limit (LIM-03) needs a ledger shared by all conversations. It uses the
-project's own Postgres from `docker-compose.yml` (port 5433). That service is not running on this
-machine; only the unrelated `gridx-infrastructure-postgres-1` (port 5432) is, and it is not touched.
-
-**Options:** start it with `docker compose up -d postgres` (free, local), or leave it for the new
-laptop. Until then the three Postgres tests (`test_postgres_ledger_sums_one_day`,
-`test_postgres_store_blocks_the_duplicate`, `test_postgres_audit_log_round_trip`) are skipped; the
-in-memory versions are tested and the eval runtime uses them (τ² trials are separate simulations
-anyway). The guardrail audit log (T-208) does not need Postgres for evals: `AUDIT_LOG=<file>.jsonl`
-writes the same rows to a file; `AUDIT_LOG=postgres` switches to the `audit_log` table.
+The project Postgres runs with `docker compose up -d postgres` (port 5433; the unrelated
+`gridx-infrastructure-postgres-1` on 5432 is untouched). `tests/conftest.py` takes only
+`DATABASE_URL` from `.env`, so the Postgres tests run when it is up and skip when it is down.
+All of them pass now: ledger, idempotency keys, audit log, approvals table, and the T-306
+restart test (checkpoint in Postgres, process killed, decision through the API).
+After a reboot, start it again with `docker compose up -d postgres`.
 
 ---
 

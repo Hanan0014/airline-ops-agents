@@ -15,7 +15,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from typing import Any
 
-from langchain_core.messages import BaseMessage, HumanMessage
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 
 from airline_agents.guardrails.confirmation import confirmation_gate
 from airline_agents.guardrails.decision import Decision
@@ -23,7 +23,7 @@ from airline_agents.guardrails.facts import Facts, empty_facts
 from airline_agents.guardrails.fraud import check_fraud
 from airline_agents.guardrails.limits import MoneyLedger, MoneyLimits, check_money
 from airline_agents.guardrails.payments import check_payment
-from airline_agents.guardrails.policy_engine import Action, Context, check
+from airline_agents.guardrails.policy_engine import Action, Context, amount_usd, check
 
 # Approval request -> {"approved": bool, "reviewer": str, "reason": str}
 Approver = Callable[[dict[str, Any]], dict[str, Any]]
@@ -57,6 +57,7 @@ def check_write(
     input_risk: str | None = None,
     identity: dict[str, Any] | None = None,
     signals: list[str] | None = None,
+    confirm: bool = True,
 ) -> Decision:
     facts = facts or empty_facts()
     action = Action(tool, args)
@@ -90,11 +91,50 @@ def check_write(
         decision = combine(decision, check_fraud(signals))
         if decision.blocked:
             return decision
+    if not confirm:  # a reviewer's edit: the reviewer approved exactly these args
+        return decision
     confirmed = confirmation_gate(action, messages, facts)
     return confirmed if confirmed.blocked else decision
 
 
-def approval_request(agent: str, tool: str, args: dict[str, Any], decision: Decision) -> dict:
+ALTERNATIVES = {
+    "cancel_reservation": "reject and offer a transfer to a human agent",
+    "send_certificate": "edit the amount",
+    "update_reservation_passengers": "edit the passenger details",
+}
+
+
+def approval_request(
+    agent: str,
+    tool: str,
+    args: dict[str, Any],
+    decision: Decision,
+    *,
+    facts: Facts | None = None,
+    messages: Sequence[BaseMessage] = (),
+) -> dict:
+    """What a reviewer sees: action, rule and reason, amount, passengers, the summary the agent
+    gave the customer, and what they can do."""
+    facts = facts or empty_facts()
+    amount = amount_usd(Action(tool, args), Context(facts=facts))
+    people = args.get("passengers")
+    if people is None:
+        reservation = (facts.get("reservations") or {}).get(args.get("reservation_id")) or {}
+        people = reservation.get("passengers") or []
+    summary = next(
+        (
+            m.content
+            for m in reversed(messages)
+            if isinstance(m, AIMessage)
+            and not m.tool_calls
+            and isinstance(m.content, str)
+            and m.content.strip()
+        ),
+        "",
+    )
+    alternatives = ["approve", "edit", "reject"]
+    if tool in ALTERNATIVES:
+        alternatives.append(ALTERNATIVES[tool])
     return {
         "kind": "approval",
         "agent": agent,
@@ -102,6 +142,12 @@ def approval_request(agent: str, tool: str, args: dict[str, Any], decision: Deci
         "args": args,
         "rule_id": decision.rule_id,
         "reason": decision.reason,
+        "amount": amount,
+        "passengers": [
+            f"{p.get('first_name', '')} {p.get('last_name', '')}".strip() for p in people
+        ],
+        "summary": summary,
+        "alternatives": alternatives,
     }
 
 

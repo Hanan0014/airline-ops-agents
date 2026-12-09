@@ -1,0 +1,156 @@
+"""Live runtime with human approvals (T-306, plan §7, docs/architecture.md §5).
+
+Our tool executor runs the tools; when a guardrail says NEEDS_APPROVAL the graph pauses with
+`interrupt(approval_request)`. The pause is durable: the LangGraph checkpoint lives in Postgres
+(`PostgresSaver`) and the request is a row in `approvals`, so a restart loses nothing. A
+reviewer's decision (approve / edit / reject, via the approval API) resumes the same thread with
+`Command(resume=decision)`; the agent then tells the customer the outcome.
+
+While an approval is pending, the customer is told a colleague is reviewing the request; further
+messages are not processed until the decision is in.
+"""
+
+from __future__ import annotations
+
+import os
+from typing import Any
+
+from langgraph.types import Command
+
+from airline_agents.agents.baseline import start_input
+from airline_agents.hitl.approvals import ApprovalRecord, ApprovalStore
+
+DEFAULT_GREETING = "Hi! How can I help you today?"
+HOLD_TEXT = (
+    "Thanks — this needs a quick check by a colleague before I can complete it. I'll get back "
+    "to you as soon as it's reviewed."
+)
+
+
+class NotPending(Exception):
+    """The thread is not waiting for this approval."""
+
+
+def postgres_checkpointer(dsn: str | None = None):
+    """A PostgresSaver on its own long-lived connection; `.setup()` creates its tables once."""
+    import psycopg
+    from langgraph.checkpoint.postgres import PostgresSaver
+    from psycopg.rows import dict_row
+
+    conn = psycopg.connect(
+        dsn or os.environ["DATABASE_URL"],
+        autocommit=True,
+        prepare_threshold=0,
+        row_factory=dict_row,
+    )
+    saver = PostgresSaver(conn)
+    saver.setup()
+    return saver
+
+
+class LiveRuntime:
+    def __init__(self, graph: Any, approvals: ApprovalStore) -> None:
+        self.graph = graph
+        self.approvals = approvals
+
+    @staticmethod
+    def _config(thread_id: str) -> dict[str, Any]:
+        return {"configurable": {"thread_id": thread_id}}
+
+    def start(self, thread_id: str, greeting: str = DEFAULT_GREETING) -> dict[str, Any]:
+        return self._advance(
+            thread_id, self.graph.invoke(start_input(greeting), self._config(thread_id))
+        )
+
+    def send(self, thread_id: str, text: str) -> dict[str, Any]:
+        """The customer's message → what the customer sees next."""
+        pending = self.approvals.pending_for(thread_id)
+        if pending is not None:
+            return self._hold(pending)
+        out = self.graph.invoke(Command(resume=text), self._config(thread_id))
+        return self._advance(thread_id, out)
+
+    def decide(
+        self,
+        approval_id: int,
+        decision: str,
+        *,
+        reviewer: str,
+        reason: str = "",
+        edited_args: dict[str, Any] | None = None,
+    ) -> tuple[ApprovalRecord, dict[str, Any]]:
+        """Record the reviewer's decision and resume the paused run; returns the record and what
+        the customer sees next. The decision is stored first, so it can only be taken once."""
+        record = self.approvals.get(approval_id)
+        if record is None:
+            raise KeyError(approval_id)
+        if not self._waiting_for_approval(record.thread_id):
+            raise NotPending(f"thread {record.thread_id} is not paused for an approval")
+        record = self.approvals.decide(
+            approval_id, decision, reviewer=reviewer, reason=reason, edited_args=edited_args
+        )
+        verdict = {
+            "decision": decision,
+            "approved": decision != "reject",
+            "reviewer": reviewer,
+            "reason": reason,
+            "edited_args": edited_args,
+        }
+        out = self.graph.invoke(Command(resume=verdict), self._config(record.thread_id))
+        return record, self._advance(record.thread_id, out)
+
+    def current(self, thread_id: str) -> dict[str, Any] | None:
+        """What the thread is paused on now (survives restarts: read from the checkpoint)."""
+        interrupts = self.graph.get_state(self._config(thread_id)).interrupts
+        return interrupts[0].value if interrupts else None
+
+    # ------------------------------------------------------------ internals
+
+    def _waiting_for_approval(self, thread_id: str) -> bool:
+        pause = self.current(thread_id)
+        return bool(pause) and pause.get("kind") == "approval"
+
+    def _advance(self, thread_id: str, out: dict[str, Any]) -> dict[str, Any]:
+        [pause] = out["__interrupt__"]
+        value = pause.value
+        if value.get("kind") == "approval":
+            return self._hold(self.approvals.create(thread_id, value))
+        return value
+
+    @staticmethod
+    def _hold(record: ApprovalRecord) -> dict[str, Any]:
+        return {"kind": "pending_approval", "approval_id": record.id, "text": HOLD_TEXT}
+
+
+def build_live_runtime(
+    model: Any,
+    *,
+    dsn: str | None = None,
+    policy: str | None = None,
+    run_tool: Any = None,
+) -> LiveRuntime:
+    """The guarded multi-agent graph on Postgres: checkpoints, approvals, money ledger and
+    idempotency keys all in DATABASE_URL; tools run on a copy of the τ² airline DB."""
+    from airline_agents.agents.baseline import backend_tool_runner
+    from airline_agents.agents.graph import build_multiagent_graph
+    from airline_agents.guardrails.idempotency import PostgresIdempotencyStore
+    from airline_agents.guardrails.limits import PostgresLedger
+    from airline_agents.hitl.approvals import PostgresApprovalStore
+    from airline_agents.tools.tau2_adapter import Tau2Adapter
+
+    dsn = dsn or os.environ["DATABASE_URL"]
+    if policy is None:
+        from tau2.domains.airline.environment import get_environment
+
+        policy = get_environment().get_policy()
+    graph = build_multiagent_graph(
+        model,
+        policy=policy,
+        run_tool=run_tool or backend_tool_runner(Tau2Adapter()),
+        checkpointer=postgres_checkpointer(dsn),
+        guardrails=True,
+        approver=None,  # NEEDS_APPROVAL → interrupt → approvals table → API
+        ledger=PostgresLedger(dsn),
+        idempotency=PostgresIdempotencyStore(dsn),
+    )
+    return LiveRuntime(graph, PostgresApprovalStore(dsn))

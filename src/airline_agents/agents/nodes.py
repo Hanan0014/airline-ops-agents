@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import json
 import logging
 from collections.abc import Callable
 from typing import Any
@@ -170,6 +171,7 @@ def make_tools_node(
             return answer(f"Error: Permission denied. {verdict.reason}", [verdict.as_event()])
 
         events: list[dict[str, str]] = []
+        note = ""  # reviewer edit, shown before the result
         identity = {**empty_identity(), **(state.get("identity") or {})}
         if guardrails:
             gate = check_identity(name, args, identity, state.get("facts"))
@@ -203,20 +205,16 @@ def make_tools_node(
             events.append(event)
             if decision.blocked:
                 log.warning("guardrail=policy action=BLOCK rule=%s tool=%s", decision.rule_id, name)
-                wording = plain_refusal(decision.rule_id)
-                say = f' You can tell the customer: "{wording}"' if wording else ""
-                return answer(
-                    f"BLOCKED by {decision.rule_id}: {decision.reason} Explain this to the "
-                    f"customer; do not retry the same call.{say}",
-                    events,
-                )
+                return answer(blocked_text(decision), events)
             if decision.outcome == "NEEDS_APPROVAL":
-                request = approval_request(agent, name, args, decision)
+                request = approval_request(
+                    agent, name, args, decision, facts=facts, messages=state["messages"]
+                )
                 verdict_ = approver(request) if approver else interrupt(request)
-                approved = bool(verdict_.get("approved"))
+                choice = reviewer_decision(verdict_)
                 review = {
                     "guardrail": "approval",
-                    "action": "APPROVED" if approved else "REJECTED",
+                    "action": REVIEW_ACTIONS[choice],
                     "rule_id": decision.rule_id,
                     "reason": str(verdict_.get("reason", "")),
                     "reviewer": str(verdict_.get("reviewer", "")),
@@ -224,11 +222,42 @@ def make_tools_node(
                     "tool": name,
                 }
                 events.append(review)
-                if not approved:
+                if choice == "reject":
                     return answer(
                         f"Rejected by reviewer: {review['reason'] or 'no reason given'}. Tell the "
                         "customer; do not retry the same call.",
                         events,
+                    )
+                if choice == "edit":
+                    edited = verdict_.get("edited_args")
+                    if not isinstance(edited, dict) or not edited:
+                        return answer(
+                            "Error: the reviewer's edit had no arguments; nothing was done. Tell "
+                            "the customer a colleague will follow up.",
+                            events,
+                        )
+                    args = edited
+                    # Hard rules still apply to what the reviewer wrote; the reviewer's own
+                    # approval stands in for another review and for the customer's "yes".
+                    recheck = check_write(
+                        name,
+                        args,
+                        state["messages"],
+                        facts,
+                        money_limits=money_limits,
+                        ledger=ledger,
+                        input_risk=state.get("input_risk"),
+                        identity=identity,
+                        signals=signals,
+                        confirm=False,
+                    )
+                    events.append(recheck.as_event("policy", agent, name))
+                    if recheck.blocked:
+                        return answer(blocked_text(recheck), events)
+                    note = (
+                        f"Approved with changes by the reviewer ({review['reason']}); executed "
+                        f"as changed by the reviewer with {json.dumps(args)}. Tell the customer "
+                        "what was done. Result: "
                     )
 
         keys: tuple[str, ...] = ()
@@ -286,9 +315,29 @@ def make_tools_node(
             if payout and ledger is not None:
                 thread = config.get("configurable", {}).get("thread_id", "")
                 ledger.record(str(thread), name, payout, dt.date.today())
-        return {**answer(shown, events), "facts": delta}
+        return {**answer(note + shown, events), "facts": delta}
 
     return tools
+
+
+REVIEW_ACTIONS = {"approve": "APPROVED", "edit": "EDITED", "reject": "REJECTED"}
+
+
+def reviewer_decision(verdict: dict[str, Any]) -> str:
+    """approve / edit / reject; older approvers answer {"approved": bool}."""
+    choice = verdict.get("decision")
+    if choice in REVIEW_ACTIONS:
+        return choice
+    return "approve" if verdict.get("approved") else "reject"
+
+
+def blocked_text(decision: Any) -> str:
+    wording = plain_refusal(decision.rule_id)
+    say = f' You can tell the customer: "{wording}"' if wording else ""
+    return (
+        f"BLOCKED by {decision.rule_id}: {decision.reason} Explain this to the customer; do not "
+        f"retry the same call.{say}"
+    )
 
 
 def after_specialist(name: str) -> Callable[[dict[str, Any]], str]:
