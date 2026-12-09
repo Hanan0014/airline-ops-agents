@@ -35,6 +35,7 @@ from airline_agents.agents.baseline import build_baseline_graph, start_input
 from airline_agents.agents.graph import build_multiagent_graph
 from airline_agents.agents.specialist import DEFAULT_LIMITS, Limits, ToolCallingModel
 from airline_agents.config import ModelConfig, Role, get_model_config, is_local
+from airline_agents.guardrails.audit import AuditLog, audit_log_from_env, audit_rows
 from airline_agents.guardrails.idempotency import InMemoryIdempotencyStore
 from airline_agents.guardrails.pipeline import auto_approve
 from airline_agents.llm import build_chat_model
@@ -86,14 +87,17 @@ class Tau2GraphAgent(HalfDuplexAgent[GraphAgentState]):
         trace_info: TraceInfo | None = None,
         run_seed: int | None = None,
         build_graph: GraphBuilder = build_baseline_graph,
+        audit: AuditLog | None = None,
     ) -> None:
         super().__init__(tools=tools, domain_policy=domain_policy)
+        self.audit = audit
         self.tracer = tracer or Tracer(None)
         self.trace_info = trace_info or TraceInfo(agent=BASELINE_AGENT_NAME, model="unknown")
         self.run_seed = run_seed
         self.seed: int | None = None
         self._traces: dict[str, ConversationTrace] = {}
         self._reported: dict[str, dict[str, int]] = {}  # thread -> tokens already reported
+        self._audited: dict[str, int] = {}  # thread -> guardrail_log entries already audited
         tau2_names = {tool.name for tool in tools}
         if tau2_names != set(TOOLS):
             raise ValueError(
@@ -159,8 +163,29 @@ class Tau2GraphAgent(HalfDuplexAgent[GraphAgentState]):
         )
 
     def _invoke(self, payload: Any, state: GraphAgentState) -> dict[str, Any]:
-        with self._traces[state.thread_id].turn() as extra:
-            return self.graph.invoke(payload, {**_config(state), **extra})
+        trace = self._traces[state.thread_id]
+        with trace.turn() as extra:
+            out = self.graph.invoke(payload, {**_config(state), **extra})
+        self._report_guardrails(state, trace)
+        return out
+
+    def _report_guardrails(self, state: GraphAgentState, trace: ConversationTrace) -> None:
+        """New guardrail decisions of this turn → audit rows + trace score/tags (T-208).
+
+        Read from the checkpointed log after the turn, so a node re-run on resume is not
+        counted twice.
+        """
+        log = self.graph.get_state(_config(state)).values.get("guardrail_log") or []
+        seen = self._audited.get(state.thread_id, 0)
+        new = log[seen:]
+        self._audited[state.thread_id] = len(log)
+        if not new:
+            return
+        if self.audit is not None:
+            self.audit.write(
+                audit_rows(new, conversation_id=state.thread_id, trace_id=trace.trace_id)
+            )
+        trace.report_guardrails(new)
 
 
 def _list_price(model: str, prompt_tokens: int, completion_tokens: int) -> float | None:
@@ -253,6 +278,7 @@ def _create_agent(
         ),
         run_seed=int(run_seed) if run_seed else None,
         build_graph=build_graph,
+        audit=audit_log_from_env(),
     )
 
 

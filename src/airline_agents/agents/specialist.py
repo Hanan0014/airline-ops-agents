@@ -12,11 +12,13 @@ from collections.abc import Callable, Sequence
 from typing import Annotated, Any, Protocol, TypedDict
 
 from langchain_core.messages import AIMessage, AnyMessage, BaseMessage, SystemMessage, ToolMessage
+from langchain_core.runnables import RunnableConfig
 from langgraph.graph.message import add_messages
 
 from airline_agents.guardrails.facts import merge_facts
 from airline_agents.guardrails.input_checks import max_risk
 from airline_agents.guardrails.limits import LoopLimits
+from airline_agents.observability.tracing import record_guardrail_event
 from airline_agents.tools.registry import ToolSpec, openai_schema
 
 TRANSFER_TOOL = "transfer_to_human_agents"
@@ -75,7 +77,7 @@ def make_specialist_node(
 
     # Annotated as a plain dict on purpose: LangGraph uses a node's type hint as its input
     # schema, and `AgentState` would hide multi-agent keys such as `handoff_history`.
-    def specialist(state: dict[str, Any]) -> dict[str, Any]:
+    def specialist(state: dict[str, Any], config: RunnableConfig) -> dict[str, Any]:
         if state.get("handed_off"):
             return {"messages": [AIMessage(content=HANDED_OFF_TEXT, name=name)]}
 
@@ -83,10 +85,12 @@ def make_specialist_node(
         calls = state.get("tool_calls_total", 0)
         if steps >= limits.max_steps_per_turn or calls >= limits.max_tool_calls:
             transfer = {"name": TRANSFER_TOOL, "args": {"summary": LIMIT_SUMMARY}, "id": "limit"}
+            event = limit_event(limits, steps, calls, name)
+            record_guardrail_event(config, event)
             return {
                 "messages": [AIMessage(content="", tool_calls=[transfer], name=name)],
                 "handed_off": True,
-                "guardrail_log": [limit_event(limits, steps, calls, name)],
+                "guardrail_log": [event],
             }
 
         messages = state.get("messages", [])

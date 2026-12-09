@@ -54,7 +54,7 @@ delete `~/tau2-bench/data/simulations/baseline` first (the 22 Gemini trials are 
 
 ---
 
-## 2. Postgres for the daily money ledger (T-205) and idempotency keys (T-206)
+## 2. Postgres for the money ledger (T-205), idempotency keys (T-206) and audit log (T-208)
 
 **Status:** decision needed.
 
@@ -63,9 +63,11 @@ project's own Postgres from `docker-compose.yml` (port 5433). That service is no
 machine; only the unrelated `gridx-infrastructure-postgres-1` (port 5432) is, and it is not touched.
 
 **Options:** start it with `docker compose up -d postgres` (free, local), or leave it for the new
-laptop. Until then the two Postgres tests (`test_postgres_ledger_sums_one_day`,
-`test_postgres_store_blocks_the_duplicate`) are skipped; the in-memory versions are tested and the
-eval runtime uses them (τ² trials are separate simulations anyway).
+laptop. Until then the three Postgres tests (`test_postgres_ledger_sums_one_day`,
+`test_postgres_store_blocks_the_duplicate`, `test_postgres_audit_log_round_trip`) are skipped; the
+in-memory versions are tested and the eval runtime uses them (τ² trials are separate simulations
+anyway). The guardrail audit log (T-208) does not need Postgres for evals: `AUDIT_LOG=<file>.jsonl`
+writes the same rows to a file; `AUDIT_LOG=postgres` switches to the `audit_log` table.
 
 ---
 

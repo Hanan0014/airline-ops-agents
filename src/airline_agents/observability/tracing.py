@@ -122,6 +122,7 @@ class ConversationTrace:
         self._client = client
         self._public_key = public_key
         self.trace_id = client.create_trace_id() if client else None
+        self._scored: set[str] = set()
 
     @contextmanager
     def turn(self) -> Iterator[dict[str, Any]]:
@@ -139,6 +140,49 @@ class ConversationTrace:
             trace_name=self.info.name(),
         ):
             yield {"callbacks": [handler], "run_name": "turn"}
+
+    def report_guardrails(self, events: list[dict[str, str]]) -> None:
+        """Make a conversation with BLOCK / NEEDS_APPROVAL filterable in Langfuse.
+
+        A BOOLEAN score per kind (`guardrail_block`, `guardrail_needs_approval`; once per
+        conversation, the comment lists the rules) and a `guardrail.summary` span that adds
+        `guardrail:*` and `rule:*` tags to the trace.
+        """
+        if self._client is None or self.trace_id is None:
+            return
+        flagged = [e for e in events if e.get("action") in FLAGGED_OUTCOMES]
+        if not flagged:
+            return
+        for outcome in FLAGGED_OUTCOMES:
+            hits = [e for e in flagged if e["action"] == outcome]
+            if not hits or outcome in self._scored:
+                continue
+            self._scored.add(outcome)
+            rules = sorted({e.get("rule_id", "") for e in hits} - {""})
+            self._client.create_score(
+                name=f"guardrail_{outcome.lower()}",
+                value=1,
+                data_type="BOOLEAN",
+                trace_id=self.trace_id,
+                comment=", ".join(rules),
+            )
+        with propagate_attributes(
+            session_id=self.info.run,
+            tags=self.info.tags() + guardrail_tags(flagged),
+            metadata=self.info.metadata(),
+            trace_name=self.info.name(),
+        ):
+            span = self._client.start_observation(
+                trace_context={"trace_id": self.trace_id},
+                name="guardrail.summary",
+                as_type="span",
+                metadata={
+                    "decisions": [
+                        f"{e['guardrail']}:{e['action']}:{e.get('rule_id', '')}" for e in flagged
+                    ]
+                },
+            )
+            span.end()
 
 
 class Tracer:
@@ -219,17 +263,43 @@ class GuardrailBlocked(Exception):
 def record_guardrail_event(
     config: RunnableConfig, event: dict[str, str], args: dict[str, Any] | None = None
 ) -> None:
-    """Emit a `guardrail.<name>` span (metadata: action, agent, tool, reason).
+    """Emit a `guardrail.<layer>` span: metadata layer, outcome, rule_id, reason, agent, tool
+    (and reviewer for approvals); input = tool + PII-masked args.
 
-    BLOCK ends the span as an error; other actions end it normally. No tracer → no-op.
+    BLOCK ends the span as an error; other outcomes end it normally. No tracer → no-op.
     """
     manager = get_callback_manager_for_config(config).copy()
-    manager.add_metadata(dict(event), inherit=False)
+    metadata = {
+        "layer": event["guardrail"],
+        "outcome": event["action"],
+        "rule_id": event.get("rule_id", ""),
+        "reason": event.get("reason", ""),
+        "agent": event.get("agent", ""),
+        "tool": event.get("tool", ""),
+    }
+    if "reviewer" in event:
+        metadata["reviewer"] = event["reviewer"]
+    manager.add_metadata(metadata, inherit=False)
     name = f"guardrail.{event['guardrail']}"
     run = manager.on_chain_start(
-        {"name": name}, {"tool": event.get("tool"), "args": args or {}}, name=name
+        {"name": name}, {"tool": event.get("tool"), "args": mask_data(args or {})}, name=name
     )
     if event["action"] == "BLOCK":
         run.on_chain_error(GuardrailBlocked(event.get("reason", "blocked")))
     else:
-        run.on_chain_end({"action": event["action"]})
+        run.on_chain_end({"outcome": event["action"]})
+
+
+# ---------------------------------------------------------------- filtering traces by guardrail
+
+FLAGGED_OUTCOMES = ("BLOCK", "NEEDS_APPROVAL")
+
+
+def guardrail_tags(events: list[dict[str, str]]) -> list[str]:
+    """Trace tags for BLOCK / NEEDS_APPROVAL decisions: `guardrail:block`, `rule:P-20`, ..."""
+    tags: set[str] = set()
+    for event in events:
+        if event.get("action") in FLAGGED_OUTCOMES:
+            tags.add(f"guardrail:{event['action'].lower()}")
+            tags.update(f"rule:{r}" for r in event.get("rule_id", "").split("+") if r)
+    return sorted(tags)

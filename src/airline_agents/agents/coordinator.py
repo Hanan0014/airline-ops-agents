@@ -12,6 +12,7 @@ from collections.abc import Callable
 from typing import Any, Literal
 
 from langchain_core.messages import AIMessage, SystemMessage
+from langchain_core.runnables import RunnableConfig
 from langgraph.types import Command
 from pydantic import BaseModel, Field, ValidationError
 
@@ -25,6 +26,7 @@ from airline_agents.agents.specialist import (
     limit_event,
     usage_update,
 )
+from airline_agents.observability.tracing import record_guardrail_event
 
 NAME = "coordinator"
 ROUTE_TOOL = "route_to"
@@ -113,12 +115,15 @@ def make_coordinator_node(
     bound = model.bind_tools([ROUTE_SCHEMA])
     system = SystemMessage(content=COORDINATOR_PROMPT)
 
-    def coordinator(state: dict[str, Any]) -> Command:  # dict: see make_specialist_node
+    def coordinator(
+        state: dict[str, Any], config: RunnableConfig
+    ) -> Command:  # dict: see specialist
         steps = state.get("steps_this_turn", 0)
         if steps >= limits.max_steps_per_turn:
+            event = limit_event(limits, steps, 0, NAME)
+            record_guardrail_event(config, event)
             return _to_human(
-                RouteDecision(agent="human", reason=LIMIT_SUMMARY),
-                extra={"guardrail_log": [limit_event(limits, steps, 0, NAME)]},
+                RouteDecision(agent="human", reason=LIMIT_SUMMARY), extra={"guardrail_log": [event]}
             )
 
         reply = bound.invoke([system, *agent_view(state.get("messages", []), NAME)])

@@ -285,3 +285,34 @@ def test_guarded_agent_blocks_an_unconfirmed_write_inside_tau2():
     run = _run(model, ["Fix the names on AIXC49", STOP], build_graph=guarded_graph)
     calls = [c.name for m in run.messages if m.role == "assistant" for c in (m.tool_calls or [])]
     assert calls == ["get_reservation_details"]  # the update never reached τ²
+
+
+def test_guarded_agent_writes_every_decision_to_the_audit_log_once():
+    from scripting import route_to
+
+    from airline_agents.guardrails.audit import InMemoryAuditLog
+    from airline_agents.runtime.tau2_agent import guarded_graph
+
+    model = ScriptedModel(
+        [
+            route_to("booking"),
+            tool_call("get_reservation_details", {"reservation_id": "AIXC49"}, "c1"),
+            tool_call(
+                "update_reservation_passengers",
+                {"reservation_id": "AIXC49", "passengers": []},
+                "c2",
+            ),
+            AIMessage(content="I need your confirmation first."),
+        ]
+    )
+    audit = InMemoryAuditLog()
+    _run(model, ["Fix the names on AIXC49", STOP], build_graph=guarded_graph, audit=audit)
+    [row] = audit.rows()
+    assert (row.layer, row.outcome, row.tool) == (
+        "policy",
+        "BLOCK",
+        "update_reservation_passengers",
+    )
+    assert row.rule_id
+    assert json.loads(row.args) == {"reservation_id": "AIXC49", "passengers": []}
+    assert row.conversation_id

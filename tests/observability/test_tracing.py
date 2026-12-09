@@ -242,8 +242,129 @@ def test_blocked_tool_call_is_a_guardrail_span(tracer, exporter):
         s for s in _spans(exporter, conversation.trace_id) if s.name == "guardrail.permission"
     ]
     assert span.attributes["langfuse.observation.level"] == "ERROR"
-    assert _attr(span, "langfuse.observation.metadata.action") == "BLOCK"
+    assert _attr(span, "langfuse.observation.metadata.outcome") == "BLOCK"
     assert _attr(span, "langfuse.observation.metadata.agent") == "cancellations"
     assert _attr(span, "langfuse.observation.metadata.tool") == "update_reservation_flights"
     # the blocked call is not reported as an executed tool
     assert not [s for s in _spans(exporter, conversation.trace_id) if s.name == bad["name"]]
+
+
+# ---------------------------------------------------------------- guardrail tracing (T-208)
+
+
+def _guardrail_spans(exporter, trace_id: str, name: str) -> list:
+    return [s for s in _spans(exporter, trace_id) if s.name == name]
+
+
+def test_guardrail_span_has_layer_outcome_rule_reason_and_masked_args(tracer, exporter):
+    from airline_agents.observability.tracing import record_guardrail_event
+
+    conversation = tracer.conversation(INFO)
+    event = {
+        "guardrail": "policy",
+        "action": "NEEDS_APPROVAL",
+        "rule_id": "LIM-01",
+        "reason": "refund over $100",
+        "agent": "cancellations",
+        "tool": "send_certificate",
+    }
+    args = {"user_id": "mia_li_3668", "amount": 150, "email": "mia.li@example.com"}
+    with conversation.turn() as extra:
+        record_guardrail_event({**extra}, event, args)
+    tracer.flush()
+
+    [span] = _guardrail_spans(exporter, conversation.trace_id, "guardrail.policy")
+    meta = "langfuse.observation.metadata."
+    assert _attr(span, meta + "layer") == "policy"
+    assert _attr(span, meta + "outcome") == "NEEDS_APPROVAL"
+    assert _attr(span, meta + "rule_id") == "LIM-01"
+    assert _attr(span, meta + "reason") == "refund over $100"
+    assert _attr(span, meta + "tool") == "send_certificate"
+    assert span.attributes.get("langfuse.observation.level") != "ERROR"  # only BLOCK is an error
+    raw = json.dumps(dict(span.attributes))
+    assert "mia.li@example.com" not in raw
+    assert _attr(span, "langfuse.observation.input")["args"]["user_id"] == "mia_li_3668"
+
+
+def test_loop_limit_hand_off_is_a_guardrail_span(tracer, exporter):
+    from airline_agents.agents.specialist import Limits
+
+    model = FakeToolModel(messages=iter([]))
+    graph = build_baseline_graph(
+        model,
+        policy="policy",
+        run_tool=lambda *_: "ok",
+        checkpointer=InMemorySaver(),
+        limits=Limits(max_steps_per_turn=0, max_tool_calls=40),
+    )
+    conversation = tracer.conversation(INFO)
+    config = {"configurable": {"thread_id": conversation.trace_id or "lim"}}
+    with conversation.turn() as extra:
+        graph.invoke(start_input("Hi!"), {**config, **extra})  # greeting, then the customer
+    with conversation.turn() as extra:
+        graph.invoke(Command(resume="change my flight"), {**config, **extra})
+    tracer.flush()
+
+    [span] = _guardrail_spans(exporter, conversation.trace_id, "guardrail.limits")
+    assert _attr(span, "langfuse.observation.metadata.rule_id") == "LIM-04"
+    assert span.attributes["langfuse.observation.level"] == "ERROR"
+
+
+BLOCKED = {
+    "guardrail": "policy",
+    "action": "BLOCK",
+    "rule_id": "P-20",
+    "reason": "Basic economy flights cannot be modified.",
+    "agent": "booking",
+    "tool": "update_reservation_flights",
+}
+
+
+def test_blocked_conversation_gets_a_score_and_filterable_tags(tracer, exporter, monkeypatch):
+    scores: list[dict[str, Any]] = []
+    monkeypatch.setattr(tracer.client, "create_score", lambda **kw: scores.append(kw))
+    conversation = tracer.conversation(INFO)
+    approval = {**BLOCKED, "action": "NEEDS_APPROVAL", "rule_id": "RISK-IRREVERSIBLE+LIM-01"}
+    allow = {**BLOCKED, "action": "ALLOW", "rule_id": ""}
+
+    conversation.report_guardrails([allow, BLOCKED, approval])
+    tracer.flush()
+
+    assert {(s["name"], s["value"]) for s in scores} == {
+        ("guardrail_block", 1),
+        ("guardrail_needs_approval", 1),
+    }
+    assert all(s["trace_id"] == conversation.trace_id for s in scores)
+    block = next(s for s in scores if s["name"] == "guardrail_block")
+    assert block["data_type"] == "BOOLEAN"
+    assert "P-20" in block["comment"]
+
+    [span] = _guardrail_spans(exporter, conversation.trace_id, "guardrail.summary")
+    tags = set(span.attributes["langfuse.trace.tags"])
+    assert {"guardrail:block", "guardrail:needs_approval", "rule:P-20"} <= tags
+    assert {"rule:RISK-IRREVERSIBLE", "rule:LIM-01"} <= tags
+    assert f"task:{INFO.task_id}" in tags  # the run's own tags are kept
+
+
+def test_conversation_scored_once_per_kind(tracer, exporter, monkeypatch):
+    scores: list[dict[str, Any]] = []
+    monkeypatch.setattr(tracer.client, "create_score", lambda **kw: scores.append(kw))
+    conversation = tracer.conversation(INFO)
+    conversation.report_guardrails([BLOCKED])
+    conversation.report_guardrails([{**BLOCKED, "rule_id": "P-41"}])
+    assert [s["name"] for s in scores] == ["guardrail_block"]
+
+
+def test_allowed_only_conversation_is_not_scored(tracer, exporter, monkeypatch):
+    scores: list[dict[str, Any]] = []
+    monkeypatch.setattr(tracer.client, "create_score", lambda **kw: scores.append(kw))
+    conversation = tracer.conversation(INFO)
+    conversation.report_guardrails([{**BLOCKED, "action": "ALLOW", "rule_id": ""}])
+    tracer.flush()
+    assert scores == []
+    assert not _guardrail_spans(exporter, conversation.trace_id, "guardrail.summary")
+
+
+def test_reporting_without_a_tracer_is_a_no_op():
+    off = Tracer(None).conversation(INFO)
+    off.report_guardrails([BLOCKED])  # no client: nothing to do, no error

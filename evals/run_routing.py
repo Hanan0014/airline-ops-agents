@@ -47,7 +47,7 @@ def make_router(model: Any):
 def predict(router: Any, text: str) -> str:
     """The agent the coordinator routes `text` to, or `clarify` / `error`."""
     try:
-        command = router({"messages": [HumanMessage(content=text)]})
+        command = router({"messages": [HumanMessage(content=text)]}, {})
     except Exception:  # noqa: BLE001 — quota, timeout, bad response: counted, never a route
         return "error"
     if command.goto in SPECIALISTS:

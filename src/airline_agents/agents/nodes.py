@@ -10,6 +10,8 @@
   run pauses with {"kind": "approval", ...} for a human. With an `idempotency` store a write is
   claimed right before it runs, so a retried or duplicated write is blocked (IDEM-01) and gets
   the original result. Every result updates `facts`.
+  Every guardrail decision is traced as a `guardrail.<layer>` span and appended to
+  `guardrail_log` with PII-masked args; the runtime turns that log into audit rows (T-208).
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.types import interrupt
 
 from airline_agents.agents.specialist import AgentState
+from airline_agents.guardrails.audit import masked_args
 from airline_agents.guardrails.facts import facts_from_result
 from airline_agents.guardrails.idempotency import (
     IdempotencyStore,
@@ -93,6 +96,7 @@ def make_tools_node(
         def answer(text: str, events: list[dict[str, str]]) -> dict[str, Any]:
             # Spans are emitted only here, on the run that finishes: a node that pauses
             # (approval, τ² tool call) is re-run from the top on resume.
+            events = [{**event, "args": masked_args(args)} for event in events]
             for event in events:
                 record_guardrail_event(config, event, args)
             return {
