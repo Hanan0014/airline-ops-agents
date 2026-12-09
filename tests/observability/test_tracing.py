@@ -206,3 +206,44 @@ def test_trial_for_seed_reproduces_tau2_seed_list():
     seeds = [rng.randint(0, 1000000) for _ in range(4)]
     assert [trial_for_seed(42, s) for s in seeds] == [0, 1, 2, 3]
     assert trial_for_seed(42, -1) is None
+
+
+# ---------------------------------------------------------------- guardrail events (T-203)
+
+
+def test_blocked_tool_call_is_a_guardrail_span(tracer, exporter):
+    from airline_agents.agents.graph import build_multiagent_graph
+
+    route = {"name": "route_to", "args": {"agent": "cancellations", "reason": "r"}, "id": "r1"}
+    bad = {
+        "name": "update_reservation_flights",
+        "args": {"reservation_id": "AIXC49", "cabin": "economy", "flights": [], "payment_id": "x"},
+        "id": "bad1",
+    }
+    model = FakeToolModel(
+        messages=iter(
+            [
+                AIMessage(content="", tool_calls=[route]),
+                AIMessage(content="", tool_calls=[bad]),
+                AIMessage(content="I can't do that."),
+            ]
+        )
+    )
+    graph = build_multiagent_graph(model, policy="p", checkpointer=InMemorySaver())
+    conversation = tracer.conversation(INFO)
+    config = {"configurable": {"thread_id": conversation.trace_id or "g"}}
+    with conversation.turn() as extra:
+        graph.invoke(start_input("Hi!"), {**config, **extra})
+    with conversation.turn() as extra:
+        graph.invoke(Command(resume="change my flight"), {**config, **extra})
+    tracer.flush()
+
+    [span] = [
+        s for s in _spans(exporter, conversation.trace_id) if s.name == "guardrail.permission"
+    ]
+    assert span.attributes["langfuse.observation.level"] == "ERROR"
+    assert _attr(span, "langfuse.observation.metadata.action") == "BLOCK"
+    assert _attr(span, "langfuse.observation.metadata.agent") == "cancellations"
+    assert _attr(span, "langfuse.observation.metadata.tool") == "update_reservation_flights"
+    # the blocked call is not reported as an executed tool
+    assert not [s for s in _spans(exporter, conversation.trace_id) if s.name == bad["name"]]

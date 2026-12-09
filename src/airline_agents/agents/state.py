@@ -2,7 +2,8 @@
 
 One state per conversation. `messages` is the full record; each specialist reads a filtered
 view of it (`agent_view`): the customer transcript plus only its own tool calls. Later tickets
-add guardrail fields (pending/confirmed action, guardrail log, fraud signals) here.
+add guardrail fields (pending/confirmed action, fraud signals) here; the guardrail log lives in
+`AgentState` so the baseline records it too.
 """
 
 from __future__ import annotations

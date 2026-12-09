@@ -7,6 +7,7 @@ tool calls in the conversation, hands the customer to a human instead of looping
 
 from __future__ import annotations
 
+import operator
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Annotated, Any, Protocol, TypedDict
@@ -51,6 +52,7 @@ def usage_update(message: Any) -> dict[str, Any]:
 class AgentState(TypedDict, total=False):
     messages: Annotated[list[AnyMessage], add_messages]
     llm_usage: Annotated[dict[str, int], add_usage]  # includes calls that leave no message
+    guardrail_log: Annotated[list[dict[str, str]], operator.add]  # every guardrail decision
     steps_this_turn: int
     tool_calls_total: int
     handed_off: bool

@@ -210,3 +210,26 @@ def record_tool_call(config: RunnableConfig, name: str, args: dict[str, Any], re
         run.on_tool_error(ToolCallFailed(result))
     else:
         run.on_tool_end(result)
+
+
+class GuardrailBlocked(Exception):
+    """Marks a guardrail span as ERROR in Langfuse so blocked actions are easy to find."""
+
+
+def record_guardrail_event(
+    config: RunnableConfig, event: dict[str, str], args: dict[str, Any] | None = None
+) -> None:
+    """Emit a `guardrail.<name>` span (metadata: action, agent, tool, reason).
+
+    BLOCK ends the span as an error; other actions end it normally. No tracer → no-op.
+    """
+    manager = get_callback_manager_for_config(config).copy()
+    manager.add_metadata(dict(event), inherit=False)
+    name = f"guardrail.{event['guardrail']}"
+    run = manager.on_chain_start(
+        {"name": name}, {"tool": event.get("tool"), "args": args or {}}, name=name
+    )
+    if event["action"] == "BLOCK":
+        run.on_chain_error(GuardrailBlocked(event.get("reason", "blocked")))
+    else:
+        run.on_chain_end({"action": event["action"]})

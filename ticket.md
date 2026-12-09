@@ -60,7 +60,7 @@ Size: **S** ≈ ½ day · **M** ≈ 1 day · **L** ≈ 2 days. See `plan.md` for
 - [ ] **T-204 · Policy engine (L)**
   Airline policy rules in code (`src/airline_agents/guardrails/policy_engine.py`); every write is checked → `ALLOW` / `BLOCK` / `NEEDS_APPROVAL` + reason.
   *Done when:* unit tests cover each policy rule, including edge cases.
-- [ ] **T-203 · Tool permissions (S)**
+- [x] **T-203 · Tool permissions (S)**
   Each agent only gets its own tools; calling another agent's tool is impossible and logged.
   *Done when:* test proves Cancellations & Compensation agent cannot call a booking write tool.
 - [ ] **T-205 · Limits (S)**
