@@ -104,7 +104,9 @@ class Tau2GraphAgent(HalfDuplexAgent[GraphAgentState]):
     ) -> tuple[AssistantMessage, GraphAgentState]:
         out = self._invoke(Command(resume=_resume_value(message)), state)
         [pause] = out["__interrupt__"]
-        return _to_tau2(pause.value), state
+        reply = _to_tau2(pause.value)
+        reply.usage, reply.cost = self._last_llm_usage(state)
+        return reply, state
 
     def set_seed(self, seed: int) -> None:
         """τ² calls this with the per-trial seed before the conversation starts."""
@@ -117,9 +119,37 @@ class Tau2GraphAgent(HalfDuplexAgent[GraphAgentState]):
     def trace_ids(self) -> set[str]:
         return {t.trace_id for t in self._traces.values() if t.trace_id}
 
+    def _last_llm_usage(self, state: GraphAgentState) -> tuple[dict[str, int] | None, float | None]:
+        """Tokens (and list-price cost) of the LLM call behind the message we are returning.
+
+        Every pause follows exactly one specialist step, so it is the graph's last message;
+        fixed texts (hand-off, limits) made no LLM call and report no usage.
+        """
+        last = self.graph.get_state(_config(state)).values["messages"][-1]
+        usage = getattr(last, "usage_metadata", None)
+        if not usage:
+            return None, None
+        prompt, completion = usage["input_tokens"], usage["output_tokens"]
+        return {"prompt_tokens": prompt, "completion_tokens": completion}, _list_price(
+            self.trace_info.model, prompt, completion
+        )
+
     def _invoke(self, payload: Any, state: GraphAgentState) -> dict[str, Any]:
         with self._traces[state.thread_id].turn() as extra:
             return self.graph.invoke(payload, {**_config(state), **extra})
+
+
+def _list_price(model: str, prompt_tokens: int, completion_tokens: int) -> float | None:
+    """LiteLLM's list price in USD (free-tier calls cost nothing; this shows the paid price)."""
+    import litellm
+
+    try:
+        prompt_cost, completion_cost = litellm.cost_per_token(
+            model=model, prompt_tokens=prompt_tokens, completion_tokens=completion_tokens
+        )
+    except Exception:  # noqa: BLE001 - unknown model / price: report no cost rather than fail
+        return None
+    return prompt_cost + completion_cost
 
 
 def _config(state: GraphAgentState) -> dict[str, Any]:

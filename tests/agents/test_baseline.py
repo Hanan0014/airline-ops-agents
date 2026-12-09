@@ -225,3 +225,12 @@ class ScriptedModelNeverCalled:
 
     def invoke(self, *_):
         raise AssertionError("model must not be called")
+
+
+def test_usage_metadata_survives_the_one_action_rule(scripted):
+    usage = {"input_tokens": 10, "output_tokens": 2, "total_tokens": 12}
+    model = scripted(AIMessage(content="Hi.", usage_metadata=usage))
+    s = Session(model)
+    s.send("hello")
+    last = s.graph.get_state(s.config).values["messages"][-1]
+    assert last.usage_metadata == usage

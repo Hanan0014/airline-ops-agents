@@ -77,9 +77,13 @@ def make_specialist_node(
 
 
 def _one_action(reply: BaseMessage) -> AIMessage:
-    """τ² (and our guardrails) take one action per message: a single tool call, or text."""
+    """τ² (and our guardrails) take one action per message: a single tool call, or text.
+
+    Token usage is kept so eval reports can count tokens per conversation.
+    """
+    usage = getattr(reply, "usage_metadata", None)
     tool_calls = getattr(reply, "tool_calls", None) or []
     if tool_calls:
-        return AIMessage(content="", tool_calls=[tool_calls[0]])
+        return AIMessage(content="", tool_calls=[tool_calls[0]], usage_metadata=usage)
     text = reply.text.strip()
-    return AIMessage(content=text or EMPTY_REPLY_TEXT)
+    return AIMessage(content=text or EMPTY_REPLY_TEXT, usage_metadata=usage)

@@ -194,3 +194,28 @@ def test_conversation_is_traced_with_task_and_trial():
     tags = set(spans[0].attributes["langfuse.trace.tags"])
     assert {f"task:{task.id}", "trial:1"} <= tags
     assert spans[0].attributes["session.id"] == "r1"
+
+
+# ---------------------------------------------------------------- token usage for eval reports
+
+
+def test_assistant_messages_carry_the_llm_token_usage():
+    usage = {"input_tokens": 1200, "output_tokens": 30, "total_tokens": 1230}
+    model = ScriptedModel(
+        [
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "list_all_airports", "args": {}, "id": "c1"}],
+                usage_metadata=usage,
+            ),
+            AIMessage(content="Done.", usage_metadata=usage),
+        ]
+    )
+    run = _run(model, ["list airports", STOP])
+    agent_msgs = [m for m in run.messages[1:] if m.role == "assistant"]
+    assert [m.usage for m in agent_msgs] == [{"prompt_tokens": 1200, "completion_tokens": 30}] * 2
+
+
+def test_messages_without_an_llm_call_report_no_usage():
+    run = _run(ScriptedModel([AIMessage(content="Hi.")]), ["hello", STOP])
+    assert run.messages[2].usage is None

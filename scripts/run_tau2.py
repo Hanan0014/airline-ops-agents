@@ -38,7 +38,7 @@ DEFAULTS = {
 }
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawTextHelpFormatter
     )
@@ -50,7 +50,7 @@ def main() -> int:
         default="train",
         help="task split: train (default, for development) · test (final numbers only) · all",
     )
-    args, passthrough = parser.parse_known_args()
+    args, passthrough = parser.parse_known_args(argv)
 
     if "--task-split-name" in passthrough:
         print("Use --split train|test|all instead of --task-split-name.")
