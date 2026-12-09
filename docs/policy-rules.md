@@ -62,6 +62,18 @@ Policy clock: **2024-05-15 15:00:00 EST**.
 | P-44 | No compensation for any other reason. | No |
 | P-45 | Always confirm the facts (flight status, membership, insurance, cabin) with tools before offering. | No |
 
+## Limits (LIM-0x) — `guardrails/limits.py`, values in `.env`
+
+| ID | Rule | Outcome |
+|---|---|---|
+| LIM-01 | One payout (refund or certificate) above `MAX_REFUND_AUTO` | NEEDS_APPROVAL |
+| LIM-02 | Payouts in one conversation above `MAX_REFUND_PER_CONVERSATION` | BLOCK |
+| LIM-03 | Payouts today across all conversations above `MAX_MONEY_PER_DAY` (Postgres ledger; live runtime only) | BLOCK |
+| LIM-04 | `MAX_STEPS_PER_TURN` LLM steps in one customer turn | hand off to a human |
+| LIM-05 | `MAX_TOOL_CALLS` tool calls in one conversation | hand off to a human |
+
+Charges the customer confirmed (bookings, bag fees) are not money-limited; the confirmation gate (P-02) covers them.
+
 ## Edge cases to test (T-204)
 
 - 24-hour window boundary: `created_at` exactly 24 h before the policy clock.

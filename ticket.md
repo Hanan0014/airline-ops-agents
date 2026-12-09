@@ -63,7 +63,7 @@ Size: **S** ≈ ½ day · **M** ≈ 1 day · **L** ≈ 2 days. See `plan.md` for
 - [x] **T-203 · Tool permissions (S)**
   Each agent only gets its own tools; calling another agent's tool is impossible and logged.
   *Done when:* test proves Cancellations & Compensation agent cannot call a booking write tool.
-- [ ] **T-205 · Limits (S)**
+- [x] **T-205 · Limits (S)**
   Per-action, per-conversation, per-day money limits; step and tool-call limits.
   *Done when:* tests show limits trigger approval or block correctly.
 - [ ] **T-208 · Guardrail tracing (S)**

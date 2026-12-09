@@ -596,11 +596,10 @@ def test_irreversible_allowed_action_needs_approval():
     assert d.rule_id == "RISK-IRREVERSIBLE"
 
 
-def test_money_over_the_auto_limit_needs_approval():
+def test_large_confirmed_charge_needs_no_approval():
+    """Money limits cover payouts only (guardrails/limits.py); a booking is a charge."""
     pay = [{"payment_id": "credit_card_1", "amount": 500}]
-    d = run("book_reservation", book(payment_methods=pay))
-    assert d.outcome == "NEEDS_APPROVAL"
-    assert d.rule_id == "RISK-MONEY-LIMIT"
+    assert run("book_reservation", book(payment_methods=pay)).outcome == "ALLOW"
 
 
 def test_small_reversible_write_is_allowed_outright():

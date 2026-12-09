@@ -9,13 +9,13 @@ from __future__ import annotations
 
 import operator
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
 from typing import Annotated, Any, Protocol, TypedDict
 
 from langchain_core.messages import AIMessage, AnyMessage, BaseMessage, SystemMessage, ToolMessage
 from langgraph.graph.message import add_messages
 
 from airline_agents.guardrails.facts import merge_facts
+from airline_agents.guardrails.limits import LoopLimits
 from airline_agents.tools.registry import ToolSpec, openai_schema
 
 TRANSFER_TOOL = "transfer_to_human_agents"
@@ -26,13 +26,8 @@ HANDED_OFF_TEXT = "I've transferred you to a human agent, who will continue help
 EMPTY_REPLY_TEXT = "Sorry, could you say that again?"
 
 
-@dataclass(frozen=True)
-class Limits:
-    max_steps_per_turn: int = 15  # LLM steps between two customer messages
-    max_tool_calls: int = 40  # tool calls in the whole conversation
-
-
-DEFAULT_LIMITS = Limits()
+Limits = LoopLimits  # MAX_STEPS_PER_TURN / MAX_TOOL_CALLS, see guardrails/limits.py
+DEFAULT_LIMITS = LoopLimits.from_env()
 
 
 def add_usage(total: dict[str, int] | None, new: dict[str, int] | None) -> dict[str, int]:
@@ -89,6 +84,7 @@ def make_specialist_node(
             return {
                 "messages": [AIMessage(content="", tool_calls=[transfer], name=name)],
                 "handed_off": True,
+                "guardrail_log": [limit_event(limits, steps, calls, name)],
             }
 
         messages = state.get("messages", [])
@@ -106,6 +102,22 @@ def make_specialist_node(
         }
 
     return specialist
+
+
+def limit_event(limits: LoopLimits, steps: int, calls: int, agent: str | None) -> dict[str, str]:
+    """Guardrail log entry for a loop-limit hand-off (LIM-04 steps, LIM-05 tool calls)."""
+    if steps >= limits.max_steps_per_turn:
+        rule, why = "LIM-04", f"{steps} steps in one turn (limit {limits.max_steps_per_turn})"
+    else:
+        rule, why = "LIM-05", f"{calls} tool calls (limit {limits.max_tool_calls})"
+    return {
+        "guardrail": "limits",
+        "action": "BLOCK",
+        "rule_id": rule,
+        "reason": f"{why}; handed to a human agent.",
+        "agent": agent or "baseline",
+        "tool": TRANSFER_TOOL,
+    }
 
 
 def agent_view(messages: Sequence[AnyMessage], name: str) -> list[AnyMessage]:

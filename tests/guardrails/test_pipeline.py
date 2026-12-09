@@ -17,13 +17,16 @@ from scripting import ScriptedModel, route_to, tool_call
 
 from airline_agents.agents.baseline import backend_tool_runner, start_input
 from airline_agents.agents.graph import build_multiagent_graph
+from airline_agents.guardrails.limits import MoneyLimits
 from airline_agents.tools.tau2_adapter import Tau2Adapter
 
 
 class Live:
     """A conversation with the cancellations agent on a fresh copy of the airline DB."""
 
-    def __init__(self, replies, *, guardrails=True, approver=None, live=True):
+    def __init__(self, replies, *, guardrails=True, approver=None, live=True, **graph_kwargs):
+        # 4WQ150 refunds $4,986: high conversation/day limits unless a test sets its own.
+        graph_kwargs.setdefault("money_limits", MoneyLimits(100, 10_000, 50_000))
         self.adapter = Tau2Adapter()
         runner = backend_tool_runner(self.adapter)
         self.executed: list[str] = []
@@ -40,6 +43,7 @@ class Live:
             checkpointer=InMemorySaver(),
             guardrails=guardrails,
             approver=approver,
+            **graph_kwargs,
         )
         self.config = {"configurable": {"thread_id": "t"}}
         self.graph.invoke(start_input("Hi!"), self.config)
@@ -156,7 +160,7 @@ def test_needs_approval_asks_the_approver_and_runs_when_approved():
     assert "cancel_reservation" in s.executed
     [request] = requests
     assert request["tool"] == "cancel_reservation"
-    assert request["rule_id"] == "RISK-IRREVERSIBLE"
+    assert request["rule_id"] == "RISK-IRREVERSIBLE+LIM-01"  # irreversible and > $100
     assert request["args"] == {"reservation_id": "4WQ150"}
     actions = [e["action"] for e in s.state["guardrail_log"] if e["tool"] == "cancel_reservation"]
     assert actions == ["NEEDS_APPROVAL", "APPROVED"]
@@ -178,7 +182,7 @@ def test_without_an_approver_the_run_pauses_for_a_human():
     s.say("cancel 4WQ150 please")
     pause = s.say("yes")
     assert pause["kind"] == "approval"
-    assert pause["tool"] == "cancel_reservation" and pause["rule_id"] == "RISK-IRREVERSIBLE"
+    assert pause["tool"] == "cancel_reservation" and pause["rule_id"] == "RISK-IRREVERSIBLE+LIM-01"
     assert s.executed == ["get_reservation_details"]
     assert s.resume({"approved": True, "reviewer": "hanan"}) == {"kind": "reply", "text": "Done."}
     assert "cancel_reservation" in s.executed
@@ -226,3 +230,44 @@ def test_guardrail_events_are_recorded_once_across_pauses(monkeypatch):
         ("policy", "NEEDS_APPROVAL"),
         ("approval", "APPROVED"),
     ]
+
+
+# ---------------------------------------------------------------- money limits (T-205)
+
+
+def test_payout_is_measured_from_the_result_and_recorded():
+    from airline_agents.guardrails.limits import InMemoryLedger
+
+    ledger = InMemoryLedger()
+    s = Live(script("4WQ150", SUMMARY_4WQ), approver=lambda r: {"approved": True}, ledger=ledger)
+    s.say("cancel 4WQ150 please")
+    s.say("yes")
+    [done] = s.state["facts"]["done"]
+    assert done["tool"] == "cancel_reservation" and done["payout"] == 4986
+    [(conversation, tool, amount, _)] = ledger.rows
+    assert (conversation, tool, amount) == ("t", "cancel_reservation", 4986)
+
+
+def test_refund_above_the_conversation_limit_is_blocked():
+    from airline_agents.guardrails.limits import MoneyLimits
+
+    s = Live(
+        script("4WQ150", SUMMARY_4WQ),
+        approver=lambda r: {"approved": True},
+        money_limits=MoneyLimits(max_auto=100, per_conversation=1000, per_day=5000),
+    )
+    s.say("cancel 4WQ150 please")
+    s.say("yes")
+    assert s.tool_results()[-1].startswith("BLOCKED by LIM-02")
+    assert "cancel_reservation" not in s.executed
+
+
+def test_irreversible_refund_above_the_auto_limit_names_both_reasons():
+    requests = []
+    s = Live(
+        script("4WQ150", SUMMARY_4WQ), approver=lambda r: requests.append(r) or {"approved": True}
+    )
+    s.say("cancel 4WQ150 please")
+    s.say("yes")
+    [request] = requests
+    assert request["rule_id"] == "RISK-IRREVERSIBLE+LIM-01"

@@ -6,13 +6,12 @@ results), never customer claims; the customer's own words are used only for what
 comes from them: the reason for cancelling (P-32) and whether they asked for compensation (P-40).
 
 Order: lookup-before-write (P-01) → the tool's rules in policy order → risk-tier defaults
-(irreversible or money above the auto limit → NEEDS_APPROVAL, plan §7). First BLOCK wins.
+(irreversible → NEEDS_APPROVAL, plan §7; money limits are in limits.py). First BLOCK wins.
 The confirmation gate (P-02) needs the transcript and lives in `confirmation.py`.
 """
 
 from __future__ import annotations
 
-import os
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -25,7 +24,6 @@ from airline_agents.tools.registry import TOOLS
 from airline_agents.tools.risk import RiskTier
 
 POLICY_NOW = datetime(2024, 5, 15, 15, 0, 0)  # τ² policy clock (EST)
-MAX_AUTO_MONEY_USD = float(os.getenv("MAX_AUTO_MONEY_USD", "100"))  # T-205 refines limits
 BAG_FEE_USD = 50
 MAX_PASSENGERS = 5
 PAYMENT_LIMITS = {"certificate": 1, "credit_card": 1, "gift_card": 3}
@@ -487,13 +485,6 @@ def _risk_default(action: Action, ctx: Context) -> Decision:
             "NEEDS_APPROVAL",
             "RISK-IRREVERSIBLE",
             f"{action.tool} cannot be undone; a reviewer approves it.",
-        )
-    amount = amount_usd(action, ctx)
-    if spec.risk_tier is RiskTier.MONEY and amount is not None and amount > MAX_AUTO_MONEY_USD:
-        return Decision(
-            "NEEDS_APPROVAL",
-            "RISK-MONEY-LIMIT",
-            f"${amount:g} is above the ${MAX_AUTO_MONEY_USD:g} automatic limit.",
         )
     return ALLOW
 

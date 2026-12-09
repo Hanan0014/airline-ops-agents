@@ -1,0 +1,200 @@
+"""Guardrail layers 3 and 7 — money limits and loop limits (plan §6), configured in `.env`.
+
+Money limits apply to **payouts**, money leaving the airline: cancellation refunds, refunds from
+flight changes, and travel certificates. Charges the customer confirmed (bookings, bag fees) are
+not limited here; the confirmation gate covers them.
+
+    LIM-01  one payout above MAX_REFUND_AUTO                       → NEEDS_APPROVAL
+    LIM-02  conversation payouts above MAX_REFUND_PER_CONVERSATION  → BLOCK
+    LIM-03  today's payouts, all conversations, above MAX_MONEY_PER_DAY → BLOCK (needs a ledger)
+    LIM-04  MAX_STEPS_PER_TURN LLM steps in one customer turn       → hand off to a human
+    LIM-05  MAX_TOOL_CALLS tool calls in one conversation           → hand off to a human
+
+"Above" means strictly greater: a payout exactly at a limit passes. The daily total lives in a
+ledger shared by conversations (Postgres in the live runtime). τ² trials are separate
+simulations, so the eval runtime runs without one.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+import os
+from dataclasses import dataclass
+from typing import Any, Protocol
+
+from airline_agents.guardrails.decision import ALLOW, Decision, block
+from airline_agents.guardrails.facts import Facts
+
+PAYOUT_TOOLS = {"cancel_reservation", "update_reservation_flights", "send_certificate"}
+
+
+def _env_float(name: str, default: float) -> float:
+    return float(os.getenv(name, "") or default)
+
+
+def _env_int(name: str, default: int) -> int:
+    return int(os.getenv(name, "") or default)
+
+
+@dataclass(frozen=True)
+class MoneyLimits:
+    max_auto: float = 100.0
+    per_conversation: float = 1000.0
+    per_day: float = 5000.0
+
+    @classmethod
+    def from_env(cls) -> MoneyLimits:
+        return cls(
+            max_auto=_env_float("MAX_REFUND_AUTO", cls.max_auto),
+            per_conversation=_env_float("MAX_REFUND_PER_CONVERSATION", cls.per_conversation),
+            per_day=_env_float("MAX_MONEY_PER_DAY", cls.per_day),
+        )
+
+
+@dataclass(frozen=True)
+class LoopLimits:
+    max_steps_per_turn: int = 15  # LLM steps between two customer messages
+    max_tool_calls: int = 40  # tool calls in the whole conversation
+
+    @classmethod
+    def from_env(cls) -> LoopLimits:
+        return cls(
+            max_steps_per_turn=_env_int("MAX_STEPS_PER_TURN", cls.max_steps_per_turn),
+            max_tool_calls=_env_int("MAX_TOOL_CALLS", cls.max_tool_calls),
+        )
+
+
+# ---------------------------------------------------------------- payouts
+
+
+def payout_estimate(action: Any, facts: Facts) -> float | None:
+    """Money the action would pay out, if known before running it (None: only known after)."""
+    if action.tool == "send_certificate":
+        return float(action.args.get("amount", 0))
+    if action.tool == "cancel_reservation":
+        res = facts["reservations"].get(action.args.get("reservation_id")) or {}
+        return max(0.0, sum(float(p.get("amount", 0)) for p in res.get("payment_history", [])))
+    if action.tool == "update_reservation_flights":
+        return None  # a refund only if the new flights are cheaper; τ² computes the price
+    return 0.0
+
+
+def payout_from_result(
+    tool: str, args: dict[str, Any], before: dict[str, Any] | None, result: str
+) -> float:
+    """Money actually paid out by a finished call (refund entries it added, or the certificate)."""
+    if tool not in PAYOUT_TOOLS or result.startswith("Error"):
+        return 0.0
+    if tool == "send_certificate":
+        return float(args.get("amount", 0))
+    try:
+        after = json.loads(result)
+    except json.JSONDecodeError:
+        return 0.0
+    old = len((before or {}).get("payment_history", []))
+    new = after.get("payment_history", [])[old:]
+    return sum(-float(p["amount"]) for p in new if float(p.get("amount", 0)) < 0)
+
+
+def paid_out(facts: Facts) -> float:
+    return sum(float(d.get("payout", 0) or 0) for d in facts.get("done", []))
+
+
+# ---------------------------------------------------------------- daily ledger
+
+
+class MoneyLedger(Protocol):
+    def spent_on(self, day: dt.date) -> float: ...
+
+    def record(self, conversation_id: str, tool: str, amount: float, day: dt.date) -> None: ...
+
+
+class InMemoryLedger:
+    """For tests and single-process demos."""
+
+    def __init__(self) -> None:
+        self.rows: list[tuple[str, str, float, dt.date]] = []
+
+    def spent_on(self, day: dt.date) -> float:
+        return sum(amount for _, _, amount, d in self.rows if d == day)
+
+    def record(self, conversation_id: str, tool: str, amount: float, day: dt.date) -> None:
+        self.rows.append((conversation_id, tool, amount, day))
+
+
+class PostgresLedger:
+    """Daily payouts shared by every conversation of the live runtime (DATABASE_URL)."""
+
+    TABLE = """
+        CREATE TABLE IF NOT EXISTS money_ledger (
+            id BIGSERIAL PRIMARY KEY,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+            day DATE NOT NULL,
+            conversation_id TEXT NOT NULL,
+            tool TEXT NOT NULL,
+            amount_usd NUMERIC(12, 2) NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS money_ledger_day ON money_ledger (day);
+    """
+
+    def __init__(self, dsn: str | None = None) -> None:
+        import psycopg
+
+        self._connect = lambda: psycopg.connect(dsn or os.environ["DATABASE_URL"], autocommit=True)
+        with self._connect() as conn:
+            conn.execute(self.TABLE)
+
+    def spent_on(self, day: dt.date) -> float:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT COALESCE(SUM(amount_usd), 0) FROM money_ledger WHERE day = %s", (day,)
+            ).fetchone()
+        return float(row[0])
+
+    def record(self, conversation_id: str, tool: str, amount: float, day: dt.date) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO money_ledger (day, conversation_id, tool, amount_usd) "
+                "VALUES (%s, %s, %s, %s)",
+                (day, conversation_id, tool, amount),
+            )
+
+
+# ---------------------------------------------------------------- the check
+
+
+def check_money(
+    action: Any,
+    facts: Facts,
+    limits: MoneyLimits,
+    *,
+    ledger: MoneyLedger | None = None,
+    today: dt.date | None = None,
+) -> Decision:
+    amount = payout_estimate(action, facts)
+    if not amount:
+        return ALLOW
+    so_far = paid_out(facts)
+    if so_far + amount > limits.per_conversation:
+        return block(
+            "LIM-02",
+            f"This would bring payouts in this conversation to ${so_far + amount:,.2f}, above "
+            f"the ${limits.per_conversation:,.0f} limit. Transfer the customer to a human agent.",
+        )
+    if ledger is not None:
+        day = today or dt.date.today()
+        spent = ledger.spent_on(day)
+        if spent + amount > limits.per_day:
+            return block(
+                "LIM-03",
+                f"Today's payouts would reach ${spent + amount:,.2f}, above the daily "
+                f"${limits.per_day:,.0f} limit. Transfer the customer to a human agent.",
+            )
+    if amount > limits.max_auto:
+        return Decision(
+            "NEEDS_APPROVAL",
+            "LIM-01",
+            f"${amount:,.2f} is above the ${limits.max_auto:,.0f} automatic payout limit.",
+        )
+    return ALLOW

@@ -1,0 +1,67 @@
+# Need to be done — items skipped for cost or machine limits
+
+Work that was skipped or paused because it needs a **paid service** or **a stronger machine**.
+Each item lists what is blocked, why, the options, and the command to run once you decide.
+Add new items at the bottom; tick an item and add the date when it is done.
+
+_Last updated: 2026-12-09_
+
+---
+
+## 1. Full τ²-bench evaluation runs (all experiments)
+
+**Status:** ⏸ paused 2026-12-09 — your decision: no paid model; run on a local model on the new laptop.
+
+**Why blocked:** the Gemini free tier allows **500 requests/day** for `gemini-3.5-flash-lite`.
+One trial needs ~14 agent LLM calls, so ~35 trials/day. One experiment is 30 tasks × 5 trials =
+150 trials (~2,100 calls).
+
+**Blocked tickets:**
+
+| Ticket | What is waiting | State today |
+|---|---|---|
+| T-105 | Baseline report (Experiment 1) | 22 of 150 trials done (15 more failed on quota; `--auto-resume` re-runs them) |
+| T-106 | Failure log from the baseline | needs T-105 |
+| T-201 | Routing accuracy on the 65-example dev set | code done, not measured (65 LLM calls) |
+| T-202 | Multi-agent run + comparison table vs baseline (Experiment 2) | code done, 2-task smoke only |
+| T-204 | Guarded system run (Experiment 3, `airline_ops_guarded`) | code done, never run on τ² |
+| T-404 | Final test-split run | later phase, same constraint |
+
+**Options:**
+
+| Option | Cost | Time | Notes |
+|---|---|---|---|
+| A. Local model (Ollama) on the new laptop — **chosen** | free | hours to a day per experiment, depends on the laptop | Results differ from Gemini: rerun the baseline on the same local model so experiments stay comparable. See `docs/local-models.md`. |
+| B. Gemini paid tier | ≈ $0.032 per trial (list price) → ≈ $5 per experiment, ≈ $15 for all three | hours | Same model as the 22 trials already done. |
+| C. Free tier, fewer trials (k=2) | free | ~2 days per experiment | pass^k only up to k=2. |
+
+**Decisions to take when you are ready:**
+- [ ] Which local model (depends on the laptop's RAM/GPU — table in `docs/local-models.md`)?
+- [ ] Restart the baseline on that model (recommended, for a fair comparison) or keep the 22 Gemini trials?
+- [ ] Trials per task: k=5 (plan) or fewer to save time?
+
+**Commands (after setting `DEV_MODEL` / `USER_SIM_MODEL` in `.env`):**
+```bash
+uv run python evals/run_eval.py --agent airline_ops_baseline --split train --trials 5 --out baseline
+uv run python evals/run_routing.py                                   # T-201 routing accuracy
+uv run python evals/run_eval.py --agent airline_ops --split train --trials 5 --out multiagent-booking
+uv run python evals/compare.py baseline multiagent-booking           # T-202 table
+uv run python evals/run_eval.py --agent airline_ops_guarded --split train --trials 5 --out guarded
+uv run python scripts/failure_report.py baseline                     # T-106
+```
+To start the baseline fresh on a new model, use a new `--out` name (e.g. `baseline-local`), or
+delete `~/tau2-bench/data/simulations/baseline` first (the 22 Gemini trials are in there).
+
+---
+
+## 2. Postgres for the daily money ledger (T-205)
+
+**Status:** decision needed.
+
+**Why:** the per-day payout limit (LIM-03) needs a ledger shared by all conversations. It uses the
+project's own Postgres from `docker-compose.yml` (port 5433). That service is not running on this
+machine; only the unrelated `gridx-infrastructure-postgres-1` (port 5432) is, and it is not touched.
+
+**Options:** start it with `docker compose up -d postgres` (free, local), or leave it for the new
+laptop. Until then the Postgres ledger test is skipped and the eval runtime runs without a daily
+ledger (τ² trials are separate simulations anyway).

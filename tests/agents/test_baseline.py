@@ -40,6 +40,10 @@ class Session:
         [pause] = out["__interrupt__"]
         return pause.value
 
+    @property
+    def state(self) -> dict:
+        return self.graph.get_state(self.config).values
+
     def send(self, value: str) -> dict:
         self.pending = self._run(Command(resume=value))
         return self.pending
@@ -163,6 +167,25 @@ def test_step_limit_in_eval_mode_returns_the_transfer_call(scripted):
     assert pause["kind"] == "tool_call"
     assert pause["name"] == TRANSFER_TOOL
     assert len(model.calls) == 2
+
+
+def test_limit_handoffs_are_logged_as_guardrail_events(scripted):
+    steps = Session(
+        scripted(tool_call("list_all_airports")),
+        run_tool=lambda *_: "[]",
+        limits=Limits(max_steps_per_turn=2),
+    )
+    steps.send("hello")
+    [event] = steps.state["guardrail_log"]
+    assert (event["guardrail"], event["action"], event["rule_id"]) == ("limits", "BLOCK", "LIM-04")
+
+    calls = Session(
+        scripted(tool_call("list_all_airports")),
+        run_tool=lambda *_: "[]",
+        limits=Limits(max_tool_calls=1),
+    )
+    calls.send("hello")
+    assert [e["rule_id"] for e in calls.state["guardrail_log"]] == ["LIM-05"]
 
 
 def test_step_limit_resets_each_customer_turn(scripted):

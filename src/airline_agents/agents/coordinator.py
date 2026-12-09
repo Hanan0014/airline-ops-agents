@@ -22,6 +22,7 @@ from airline_agents.agents.specialist import (
     Limits,
     ToolCallingModel,
     agent_view,
+    limit_event,
     usage_update,
 )
 
@@ -115,7 +116,10 @@ def make_coordinator_node(
     def coordinator(state: dict[str, Any]) -> Command:  # dict: see make_specialist_node
         steps = state.get("steps_this_turn", 0)
         if steps >= limits.max_steps_per_turn:
-            return _to_human(RouteDecision(agent="human", reason=LIMIT_SUMMARY))
+            return _to_human(
+                RouteDecision(agent="human", reason=LIMIT_SUMMARY),
+                extra={"guardrail_log": [limit_event(limits, steps, 0, NAME)]},
+            )
 
         reply = bound.invoke([system, *agent_view(state.get("messages", []), NAME)])
         usage = getattr(reply, "usage_metadata", None)

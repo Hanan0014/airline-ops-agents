@@ -1,10 +1,10 @@
 """The write-guardrail pipeline run by the tools node (docs/architecture.md §4).
 
-    permission (T-203, already checked) → lookup-before-write + policy engine (P-01, P-1x..P-4x)
-    → confirmation gate (P-02) → risk-tier default (NEEDS_APPROVAL)
+    permission (T-203, already checked) → lookup-before-write + policy engine (P-01, P-1x..P-4x,
+    risk-tier default) → money limits (LIM-01..03) → confirmation gate (P-02)
 
-The first BLOCK wins; otherwise the engine's outcome stands (ALLOW or NEEDS_APPROVAL). Identity,
-payment, limits and fraud checks join here in T-205 / T-209.
+The first BLOCK wins; otherwise the strictest outcome stands (ALLOW or NEEDS_APPROVAL; two
+approval reasons are merged into one request). Identity, payment and fraud checks join in T-209.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ from langchain_core.messages import BaseMessage, HumanMessage
 from airline_agents.guardrails.confirmation import confirmation_gate
 from airline_agents.guardrails.decision import Decision
 from airline_agents.guardrails.facts import Facts, empty_facts
+from airline_agents.guardrails.limits import MoneyLedger, MoneyLimits, check_money
 from airline_agents.guardrails.policy_engine import Action, Context, check
 
 # Approval request -> {"approved": bool, "reviewer": str, "reason": str}
@@ -24,8 +25,30 @@ Approver = Callable[[dict[str, Any]], dict[str, Any]]
 AUTO_REVIEWER = "auto (no reviewer until T-306)"
 
 
+SEVERITY = {"ALLOW": 0, "NEEDS_APPROVAL": 1, "BLOCK": 2}
+
+
+def combine(first: Decision, second: Decision) -> Decision:
+    """The stricter decision; two approvals become one request naming both rules."""
+    if SEVERITY[second.outcome] > SEVERITY[first.outcome]:
+        return second
+    if first.outcome == second.outcome == "NEEDS_APPROVAL":
+        return Decision(
+            "NEEDS_APPROVAL",
+            f"{first.rule_id}+{second.rule_id}",
+            f"{first.reason} {second.reason}",
+        )
+    return first
+
+
 def check_write(
-    tool: str, args: dict[str, Any], messages: Sequence[BaseMessage], facts: Facts | None
+    tool: str,
+    args: dict[str, Any],
+    messages: Sequence[BaseMessage],
+    facts: Facts | None,
+    *,
+    money_limits: MoneyLimits | None = None,
+    ledger: MoneyLedger | None = None,
 ) -> Decision:
     facts = facts or empty_facts()
     action = Action(tool, args)
@@ -33,6 +56,11 @@ def check_write(
         m.content for m in messages if isinstance(m, HumanMessage) and isinstance(m.content, str)
     ]
     decision = check(action, Context(facts=facts, customer_messages=said))
+    if decision.blocked:
+        return decision
+    decision = combine(
+        decision, check_money(action, facts, money_limits or MoneyLimits.from_env(), ledger=ledger)
+    )
     if decision.blocked:
         return decision
     confirmed = confirmation_gate(action, messages, facts)

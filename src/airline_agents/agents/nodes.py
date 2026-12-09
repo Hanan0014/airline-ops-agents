@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import logging
 from collections.abc import Callable
 from typing import Any
@@ -22,6 +23,7 @@ from langgraph.types import interrupt
 
 from airline_agents.agents.specialist import AgentState
 from airline_agents.guardrails.facts import facts_from_result
+from airline_agents.guardrails.limits import MoneyLedger, MoneyLimits, payout_from_result
 from airline_agents.guardrails.permissions import BASELINE, check_permission, log_block
 from airline_agents.guardrails.pipeline import Approver, approval_request, check_write
 from airline_agents.observability.tracing import record_guardrail_event, record_tool_call
@@ -43,6 +45,8 @@ def make_tools_node(
     *,
     guardrails: bool = False,
     approver: Approver | None = None,
+    money_limits: MoneyLimits | None = None,
+    ledger: MoneyLedger | None = None,
 ) -> Callable[[AgentState, RunnableConfig], dict[str, Any]]:
     def tools(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
         message = state["messages"][-1]
@@ -67,7 +71,14 @@ def make_tools_node(
 
         events: list[dict[str, str]] = []
         if guardrails and TOOLS[name].is_write:
-            decision = check_write(name, args, state["messages"], state.get("facts"))
+            decision = check_write(
+                name,
+                args,
+                state["messages"],
+                state.get("facts"),
+                money_limits=money_limits,
+                ledger=ledger,
+            )
             event = decision.as_event("policy", agent, name)
             events.append(event)
             if decision.blocked:
@@ -103,10 +114,17 @@ def make_tools_node(
         else:
             result = interrupt({"kind": "tool_call", "id": call["id"], "name": name, "args": args})
         record_tool_call(config, name, args, result)
-        return {
-            **answer(result, events),
-            "facts": facts_from_result(name, args, result),
-        }
+        delta = facts_from_result(name, args, result)
+        if delta["done"]:
+            before = (
+                (state.get("facts") or {}).get("reservations", {}).get(args.get("reservation_id"))
+            )
+            payout = payout_from_result(name, args, before, result)
+            delta["done"][-1]["payout"] = payout
+            if payout and ledger is not None:
+                thread = config.get("configurable", {}).get("thread_id", "")
+                ledger.record(str(thread), name, payout, dt.date.today())
+        return {**answer(result, events), "facts": delta}
 
     return tools
 
