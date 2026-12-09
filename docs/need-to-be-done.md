@@ -28,6 +28,7 @@ One trial needs ~14 agent LLM calls, so ~35 trials/day. One experiment is 30 tas
 | T-303 | Cancellations agent on the train cancel/compensation tasks vs baseline; `check_violations.py` must report 0 | code done; baseline already has 3 violations in its 22 trials |
 | T-304 | Mixed train tasks 7, 14, 23 end to end with `airline_ops` (one trace each, no re-asked user id) | code done, scripted tests only |
 | T-209 | τ² regression: 5 train tasks with the guarded agent before/after identity checks — score must not drop | code-level replay done (all 30 train customers verify; no expected action blocked by ID/PAY rules); the LLM run is not |
+| T-309 | Full guarded eval with the scripted reviewer: completes with no manual input and writes `evals/reports/escalations/<run>.jsonl` | code done, scripted tests only (approve / edit / reject inside the graph) |
 | T-404 | Final test-split run | later phase, same constraint |
 
 **Options:**
@@ -56,6 +57,8 @@ uv run python evals/run_eval.py --agent airline_ops_guarded --split train --tria
 uv run python evals/check_violations.py guarded
 # T-304: the three mixed train tasks
 uv run python evals/run_eval.py --agent airline_ops --split train --task-ids 7 14 23 --trials 1 --out handoffs
+# T-309: approvals decided from ground truth; escalation log in evals/reports/escalations/hitl.jsonl
+uv run python evals/run_eval.py --agent airline_ops_guarded --split train --trials 1 --reviewer scripted --out hitl
 # T-209 regression: same 5 train tasks, guarded agent at the commit before T-209 and after it
 uv run python evals/run_eval.py --agent airline_ops_guarded --split train --task-ids 0 3 7 14 23 --trials 2 --out guarded-identity
 ```

@@ -26,9 +26,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from airline_agents.config import Role, get_model_config
+from airline_agents.hitl.scripted_reviewer import ESCALATION_LOG_ENV, REVIEWER_ENV
 
 SPLIT_NAMES = {"train": "train", "test": "test", "all": "base"}
 TEST_LOG = Path("evals/reports/test-runs.log")
+ESCALATIONS_DIR = Path(__file__).resolve().parents[1] / "evals" / "reports" / "escalations"
 
 DEFAULTS = {
     "--domain": "airline",
@@ -49,6 +51,13 @@ def main(argv: list[str] | None = None) -> int:
         choices=list(SPLIT_NAMES),
         default="train",
         help="task split: train (default, for development) · test (final numbers only) · all",
+    )
+    parser.add_argument(
+        "--reviewer",
+        choices=["auto", "scripted"],
+        default="auto",
+        help="approvals in airline_ops_guarded runs: auto (approve all, default) · scripted\n"
+        "(decide from the task's ground truth, log to evals/reports/escalations/<save-to>.jsonl)",
     )
     args, passthrough = parser.parse_known_args(argv)
 
@@ -82,6 +91,10 @@ def main(argv: list[str] | None = None) -> int:
     print(f"agent: {agent.model} ({'local' if agent.local else 'cloud'})")
     print(f"user:  {user.model} ({'local' if user.local else 'cloud'})")
     print(f"split: {args.split}")
+    escalation_log = ""
+    if args.reviewer == "scripted":
+        escalation_log = str(ESCALATIONS_DIR / f"{_flag_value(cmd, '--save-to') or 'run'}.jsonl")
+        print(f"reviewer: scripted (escalation log: {escalation_log})")
     print("$", " ".join(cmd))
     if args.dry_run:
         return 0
@@ -101,6 +114,9 @@ def main(argv: list[str] | None = None) -> int:
         print("Ollama is not reachable — start it with `ollama serve` (see docs/local-models.md).")
         return 1
 
+    # Eval-only: the guarded agent reads these when τ² creates it (runtime/tau2_agent.py).
+    os.environ[REVIEWER_ENV] = "scripted" if args.reviewer == "scripted" else ""
+    os.environ[ESCALATION_LOG_ENV] = escalation_log
     return run_tau2_in_process(cmd)
 
 

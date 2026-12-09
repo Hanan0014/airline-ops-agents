@@ -4,6 +4,7 @@ Usage:
     uv run python evals/run_eval.py --agent airline_ops_baseline --trials 5 --out baseline
     uv run python evals/run_eval.py --agent airline_ops_baseline --trials 1 --num-tasks 5 --out quick
     uv run python evals/run_eval.py --out baseline --report-only      # rebuild the report
+    uv run python evals/run_eval.py --agent airline_ops_guarded --reviewer scripted --out hitl
 
 Runs go through scripts/run_tau2.py, so its rules apply: TRAIN split by default, test task ids
 refused unless --split test, every test run logged in evals/reports/test-runs.log.
@@ -48,6 +49,12 @@ def main(
     parser.add_argument("--model", help="agent model (overrides DEV_MODEL)")
     parser.add_argument("--user-model", help="user simulator model (overrides USER_SIM_MODEL)")
     parser.add_argument("--max-concurrency", type=int, default=1)
+    parser.add_argument(
+        "--reviewer",
+        choices=["auto", "scripted"],
+        default="auto",
+        help="approvals in guarded runs: auto, or scripted from ground truth (T-309)",
+    )
     parser.add_argument("--report-only", action="store_true", help="only rebuild the report")
     args = parser.parse_args(argv)
 
@@ -64,6 +71,7 @@ def main(
             "--save-to", args.out,
             "--max-concurrency", str(args.max_concurrency),
             "--auto-resume",
+            "--reviewer", args.reviewer,
         ]  # fmt: skip
         if args.num_tasks:
             tau2_args += ["--num-tasks", str(args.num_tasks)]

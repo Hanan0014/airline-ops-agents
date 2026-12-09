@@ -38,6 +38,11 @@ from airline_agents.config import ModelConfig, Role, get_model_config, is_local
 from airline_agents.guardrails.audit import AuditLog, audit_log_from_env, audit_rows
 from airline_agents.guardrails.idempotency import InMemoryIdempotencyStore
 from airline_agents.guardrails.pipeline import auto_approve
+from airline_agents.hitl.scripted_reviewer import (
+    ScriptedReviewer,
+    escalation_log_from_env,
+    scripted_reviewer_enabled,
+)
 from airline_agents.llm import build_chat_model
 from airline_agents.observability.tracing import (
     ConversationTrace,
@@ -53,7 +58,7 @@ MULTIAGENT_AGENT_NAME = "airline_ops"
 # Experiment 2: coordinator + both specialists (Cancellations was a stub until T-303).
 multiagent_graph = build_multiagent_graph
 # Experiment 3: the same graph with the guardrail pipeline on. Approvals are auto-approved (and
-# traced as such) until the scripted reviewer lands in T-306.
+# traced as such) unless the run asks for the scripted reviewer (T-309, `--reviewer scripted`).
 GUARDED_AGENT_NAME = "airline_ops_guarded"
 guarded_graph = partial(
     build_multiagent_graph,
@@ -263,6 +268,9 @@ def _create_agent(
     )
     task = kwargs.get("task")
     run_seed = os.getenv(RUN_SEED_ENV)
+    approver = approver_for(name, task)
+    if approver is not None:
+        build_graph = partial(build_graph, approver=approver)
     return Tau2GraphAgent(
         tools=tools,
         domain_policy=domain_policy,
@@ -278,6 +286,16 @@ def _create_agent(
         build_graph=build_graph,
         audit=audit_log_from_env(),
     )
+
+
+def approver_for(name: str, task: Any) -> ScriptedReviewer | None:
+    """The scripted reviewer for this task when the eval run asked for it (guarded system only);
+    None keeps the graph's own approver."""
+    if name != GUARDED_AGENT_NAME or not scripted_reviewer_enabled():
+        return None
+    if task is None:
+        raise ValueError("The scripted reviewer needs the τ² task (its ground truth).")
+    return ScriptedReviewer.from_task(task, log=escalation_log_from_env())
 
 
 def register() -> None:

@@ -131,3 +131,17 @@ def test_model_overrides_are_passed_through_env(stub_tau2, monkeypatch):
     monkeypatch.setattr(run_tau2, "main", capture)
     _run(tmp, "--trials", "1", "--out", "m", "--model", "gemini/a", "--user-model", "gemini/b")
     assert seen == {"agent": "gemini/a", "user": "gemini/b"}
+
+
+def test_scripted_reviewer_flag_is_passed_to_tau2(stub_tau2):
+    calls, tmp = stub_tau2
+    _run(tmp, "--agent", "airline_ops_guarded", "--out", "hitl", "--reviewer", "scripted")
+    [argv] = calls
+    assert argv[argv.index("--reviewer") + 1] == "scripted"
+
+
+def test_reviewer_defaults_to_auto(stub_tau2):
+    calls, tmp = stub_tau2
+    _run(tmp, "--agent", "airline_ops_guarded", "--out", "plain")
+    [argv] = calls
+    assert argv[argv.index("--reviewer") + 1] == "auto"

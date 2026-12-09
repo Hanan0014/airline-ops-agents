@@ -93,3 +93,43 @@ def test_tau2_exit_code_is_returned(monkeypatch):
     monkeypatch.setattr(tau2.cli, "main", failing_main)
     monkeypatch.setattr(sys, "argv", ["run_tau2.py"])
     assert run_tau2.main() == 3
+
+
+def _capture_env(monkeypatch, argv):
+    import tau2.cli
+
+    seen = {}
+
+    def fake_main():
+        seen["reviewer"] = os.environ.get("AIRLINE_OPS_REVIEWER")
+        seen["log"] = os.environ.get("AIRLINE_OPS_ESCALATION_LOG")
+        seen["argv"] = list(sys.argv)
+
+    monkeypatch.setattr(tau2.cli, "main", fake_main)
+    monkeypatch.delenv("AIRLINE_OPS_REVIEWER", raising=False)
+    monkeypatch.delenv("AIRLINE_OPS_ESCALATION_LOG", raising=False)
+    monkeypatch.setattr(sys, "argv", ["run_tau2.py", *argv])
+    assert run_tau2.main() == 0
+    return seen
+
+
+def test_scripted_reviewer_is_off_by_default(monkeypatch):
+    seen = _capture_env(monkeypatch, ["--agent", "airline_ops_guarded", "--save-to", "r"])
+    assert seen["reviewer"] in (None, "")
+    assert "--reviewer" not in seen["argv"]  # our flag, not τ²'s
+
+
+def test_scripted_reviewer_flag_turns_it_on_and_names_the_escalation_log(monkeypatch):
+    seen = _capture_env(
+        monkeypatch,
+        ["--reviewer", "scripted", "--agent", "airline_ops_guarded", "--save-to", "hitl-run"],
+    )
+    assert seen["reviewer"] == "scripted"
+    assert seen["log"].endswith("evals/reports/escalations/hitl-run.jsonl")
+    assert "--reviewer" not in seen["argv"]
+
+
+def test_unknown_reviewer_is_refused(monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["run_tau2.py", "--dry-run", "--reviewer", "human"])
+    with pytest.raises(SystemExit):
+        run_tau2.main()

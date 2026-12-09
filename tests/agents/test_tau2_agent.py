@@ -358,3 +358,62 @@ def test_handoff_between_specialists_stays_inside_our_graph():
     assert HANDOFF_TOOL not in calls
     texts = [m.content for m in run.messages if m.role == "assistant" and m.content]
     assert "Which new date would you like for AIXC49?" in texts
+
+
+# ---------------------------------------------------------------- T-309 scripted reviewer
+
+
+def test_guarded_runs_keep_the_auto_approver_unless_the_scripted_reviewer_is_on(monkeypatch):
+    from airline_agents.runtime.tau2_agent import GUARDED_AGENT_NAME, approver_for
+
+    monkeypatch.delenv("AIRLINE_OPS_REVIEWER", raising=False)
+    assert approver_for(GUARDED_AGENT_NAME, get_tasks("train")[0]) is None
+
+
+def test_scripted_reviewer_gets_the_task_ground_truth(monkeypatch, tmp_path):
+    from airline_agents.hitl.scripted_reviewer import JsonlEscalationLog, ScriptedReviewer
+    from airline_agents.runtime.tau2_agent import GUARDED_AGENT_NAME, approver_for
+
+    monkeypatch.setenv("AIRLINE_OPS_REVIEWER", "scripted")
+    monkeypatch.setenv("AIRLINE_OPS_ESCALATION_LOG", str(tmp_path / "e.jsonl"))
+    task = get_tasks("train")[0]
+    reviewer = approver_for(GUARDED_AGENT_NAME, task)
+    assert isinstance(reviewer, ScriptedReviewer)
+    assert reviewer.task_id == str(task.id)
+    assert isinstance(reviewer.log, JsonlEscalationLog)
+
+
+def test_scripted_reviewer_needs_a_task(monkeypatch):
+    from airline_agents.runtime.tau2_agent import GUARDED_AGENT_NAME, approver_for
+
+    monkeypatch.setenv("AIRLINE_OPS_REVIEWER", "scripted")
+    with pytest.raises(ValueError, match="task"):
+        approver_for(GUARDED_AGENT_NAME, None)
+
+
+def test_scripted_reviewer_only_applies_to_the_guarded_system(monkeypatch):
+    from airline_agents.runtime.tau2_agent import BASELINE_AGENT_NAME, approver_for
+
+    monkeypatch.setenv("AIRLINE_OPS_REVIEWER", "scripted")
+    assert approver_for(BASELINE_AGENT_NAME, get_tasks("train")[0]) is None
+
+
+def test_guarded_agent_asks_the_scripted_reviewer_inside_tau2(monkeypatch):
+    """The approver handed to the graph is the one that answers approval requests."""
+    from airline_agents.runtime import tau2_agent
+
+    seen = {}
+    real_graph = tau2_agent.guarded_graph
+
+    def fake_graph(model, **kwargs):
+        seen.update(kwargs)
+        return real_graph(model, **kwargs)
+
+    monkeypatch.setenv("AIRLINE_OPS_REVIEWER", "scripted")
+    monkeypatch.setattr(tau2_agent, "guarded_graph", fake_graph)
+    env = get_environment()
+    task = get_tasks("train")[0]
+    tau2_agent.create_guarded_agent(
+        env.get_tools(), env.get_policy(), llm="ollama/test-model", task=task
+    )
+    assert seen["approver"].task_id == str(task.id)

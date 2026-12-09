@@ -152,5 +152,6 @@ def approval_request(
 
 
 def auto_approve(request: dict[str, Any]) -> dict[str, Any]:
-    """Eval runtime stand-in until the scripted reviewer (T-306): approves and says so."""
+    """Default eval approver (`--reviewer auto`): approves and says so. `--reviewer scripted`
+    decides from the task's ground truth instead (hitl/scripted_reviewer.py)."""
     return {"approved": True, "reviewer": AUTO_REVIEWER, "reason": "policy checks passed"}
