@@ -33,8 +33,24 @@ class Limits:
 DEFAULT_LIMITS = Limits()
 
 
+def add_usage(total: dict[str, int] | None, new: dict[str, int] | None) -> dict[str, int]:
+    """Reducer: running input/output token totals of every LLM call in the conversation."""
+    total = total or {}
+    new = new or {}
+    return {k: total.get(k, 0) + new.get(k, 0) for k in ("input_tokens", "output_tokens")}
+
+
+def usage_update(message: Any) -> dict[str, Any]:
+    """State update adding one LLM reply's tokens to `llm_usage` (empty if it reported none)."""
+    usage = getattr(message, "usage_metadata", None)
+    if not usage:
+        return {}
+    return {"llm_usage": {k: usage.get(k, 0) for k in ("input_tokens", "output_tokens")}}
+
+
 class AgentState(TypedDict, total=False):
     messages: Annotated[list[AnyMessage], add_messages]
+    llm_usage: Annotated[dict[str, int], add_usage]  # includes calls that leave no message
     steps_this_turn: int
     tool_calls_total: int
     handed_off: bool
@@ -82,6 +98,7 @@ def make_specialist_node(
             "messages": [reply],
             "steps_this_turn": steps + 1,
             "tool_calls_total": calls + len(reply.tool_calls),
+            **usage_update(reply),
         }
 
     return specialist

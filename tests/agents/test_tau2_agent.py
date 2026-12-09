@@ -16,6 +16,7 @@ from tau2.user.user_simulator_base import HalfDuplexUser, UserState
 from airline_agents.config import ModelConfig
 from airline_agents.runtime.tau2_agent import (
     BASELINE_AGENT_NAME,
+    MULTIAGENT_AGENT_NAME,
     Tau2GraphAgent,
     model_config_from_tau2,
     register,
@@ -41,9 +42,11 @@ class ScriptedCustomer(HalfDuplexUser[UserState]):
         pass
 
 
-def _run(model: ScriptedModel, lines: list[str]):
+def _run(model: ScriptedModel, lines: list[str], **agent_kwargs):
     env = get_environment()
-    agent = Tau2GraphAgent(tools=env.get_tools(), domain_policy=env.get_policy(), model=model)
+    agent = Tau2GraphAgent(
+        tools=env.get_tools(), domain_policy=env.get_policy(), model=model, **agent_kwargs
+    )
     task = get_tasks("train")[0]
     orchestrator = Orchestrator(
         domain="airline",
@@ -219,3 +222,33 @@ def test_assistant_messages_carry_the_llm_token_usage():
 def test_messages_without_an_llm_call_report_no_usage():
     run = _run(ScriptedModel([AIMessage(content="Hi.")]), ["hello", STOP])
     assert run.messages[2].usage is None
+
+
+# ---------------------------------------------------------------- multi-agent (T-202)
+
+
+def test_register_adds_the_multiagent_system():
+    register()
+    assert registry.get_agent_factory(MULTIAGENT_AGENT_NAME) is not None
+
+
+def test_multiagent_runs_through_the_tau2_orchestrator_and_counts_routing_tokens():
+    from scripting import route_to
+
+    from airline_agents.runtime.tau2_agent import multiagent_graph
+
+    usage = {"input_tokens": 100, "output_tokens": 10, "total_tokens": 110}
+    model = ScriptedModel(
+        [
+            AIMessage(content="", tool_calls=route_to("booking").tool_calls, usage_metadata=usage),
+            tool_call("get_reservation_details", {"reservation_id": "AIXC49"}, "c1"),
+            AIMessage(content="AIXC49 flies LAX to BOS.", usage_metadata=usage),
+        ]
+    )
+    run = _run(model, ["Where does AIXC49 go?", STOP], build_graph=multiagent_graph)
+    assert run.termination_reason == "user_stop"
+    agent_msgs = [m for m in run.messages[1:] if m.role == "assistant"]
+    assert agent_msgs[0].tool_calls[0].name == "get_reservation_details"
+    # the routing call's tokens are reported with the first message after it
+    assert agent_msgs[0].usage == {"prompt_tokens": 100, "completion_tokens": 10}
+    assert agent_msgs[1].usage == {"prompt_tokens": 100, "completion_tokens": 10}

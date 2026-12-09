@@ -8,12 +8,16 @@
                           ─ text ───────────────→ customer
 
 The coordinator runs until it has routed; after that the chosen specialist stays active for the
-following turns (docs/architecture.md §3). Specialist-to-specialist `handoff_to` comes with
-T-202/T-303; for now each specialist has its tool subset and the full policy.
+following turns (docs/architecture.md §3). Each specialist has its own tools and only its own
+policy sections (agents/prompts.py). A specialist listed in `stubbed` is not built yet: routing
+to it transfers the customer to a human (Cancellations & Compensation until T-303).
+Specialist-to-specialist `handoff_to` comes with T-303; until then a specialist transfers to a
+human when the customer needs the other one.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable, Collection
 from typing import Any
 
 from langchain_core.messages import AIMessage
@@ -21,33 +25,53 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import START, StateGraph
 
 from airline_agents.agents.baseline import system_prompt
+from airline_agents.agents.booking import NAME as BOOKING
+from airline_agents.agents.booking import booking_prompt, make_booking_node
 from airline_agents.agents.coordinator import NAME as COORDINATOR
 from airline_agents.agents.coordinator import make_coordinator_node
 from airline_agents.agents.nodes import ToolRunner, customer_node, make_tools_node, wants_tool
+from airline_agents.agents.prompts import policy_for
 from airline_agents.agents.roles import SPECIALISTS, tools_for
 from airline_agents.agents.specialist import (
     DEFAULT_LIMITS,
     HANDED_OFF_TEXT,
+    TRANSFER_TOOL,
     Limits,
     ToolCallingModel,
     make_specialist_node,
 )
 from airline_agents.agents.state import SharedState
 
-ROLE_NOTES = {
-    "booking": (
-        "You are the Booking & Changes specialist: new bookings, flight/cabin changes, "
-        "baggage and passenger updates. You cannot cancel reservations or send certificates."
-    ),
-    "cancellations": (
-        "You are the Cancellations & Compensation specialist: cancellations, refunds and "
-        "compensation for delayed or cancelled flights. You cannot book or change flights."
-    ),
-}
+CANCELLATIONS_NOTE = (
+    "You are the Cancellations & Compensation specialist: cancellations, refunds and "
+    "compensation for delayed or cancelled flights. You cannot book or change flights; if the "
+    "customer needs that, tell them and transfer to a human agent."
+)
+STUB_SUMMARY = "Routed to {agent}, which is not available yet: {reason} {context}"
 
 
 def specialist_prompt(agent: str, policy: str) -> str:
-    return f"{ROLE_NOTES[agent]}\n\n{system_prompt(policy)}"
+    if agent == BOOKING:
+        return booking_prompt(policy)
+    return f"{CANCELLATIONS_NOTE}\n\n{system_prompt(policy_for(agent, policy))}"
+
+
+def make_stub_node(agent: str) -> Callable[[dict[str, Any]], dict[str, Any]]:
+    """A not-yet-built specialist: hands the customer to a human with the routing context."""
+
+    def stub(state: dict[str, Any]) -> dict[str, Any]:
+        last = (state.get("handoff_history") or [{}])[-1]
+        summary = STUB_SUMMARY.format(
+            agent=agent, reason=last.get("reason", ""), context=last.get("context", "")
+        ).strip()
+        transfer = {"name": TRANSFER_TOOL, "args": {"summary": summary}, "id": f"stub_{agent}"}
+        return {
+            "messages": [AIMessage(content="", tool_calls=[transfer], name=agent)],
+            "active_agent": "human",
+            "handed_off": True,
+        }
+
+    return stub
 
 
 def human_node(state: SharedState) -> dict[str, Any]:
@@ -65,6 +89,7 @@ def build_multiagent_graph(
     run_tool: ToolRunner | None = None,
     limits: Limits = DEFAULT_LIMITS,
     checkpointer: BaseCheckpointSaver | None = None,
+    stubbed: Collection[str] = (),
 ):
     graph = StateGraph(SharedState)
     graph.add_node("customer", customer_node)
@@ -74,9 +99,16 @@ def build_multiagent_graph(
         destinations=(*SPECIALISTS, "tools", "customer"),
     )
     for agent in SPECIALISTS:
-        node = make_specialist_node(
-            model, tools_for(agent), specialist_prompt(agent, policy), limits, name=agent
-        )
+        if agent in stubbed:
+            graph.add_node(agent, make_stub_node(agent))
+            graph.add_edge(agent, "tools")
+            continue
+        if agent == BOOKING:
+            node = make_booking_node(model, policy, limits)
+        else:
+            node = make_specialist_node(
+                model, tools_for(agent), specialist_prompt(agent, policy), limits, name=agent
+            )
         graph.add_node(agent, node)
         graph.add_conditional_edges(agent, wants_tool, ["tools", "customer"])
     graph.add_node("tools", make_tools_node(run_tool))

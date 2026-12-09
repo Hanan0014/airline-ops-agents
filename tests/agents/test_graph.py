@@ -183,3 +183,43 @@ def test_agent_view_hides_other_agents_tool_calls():
     assert all(getattr(m, "tool_call_id", None) != "x1" for m in view)
     assert own_call in view
     assert any(m.content == "Done cancelling." for m in view)  # transcript text stays
+
+
+# ---------------------------------------------------------------- T-202: booking agent, stub
+
+
+def test_booking_specialist_gets_booking_policy_only():
+    from tau2.domains.airline.environment import get_environment
+
+    policy = get_environment().get_policy()
+    model = ScriptedModel([route_to("booking"), AIMessage(content="Sure.")])
+    graph = build_multiagent_graph(model, policy=policy, checkpointer=InMemorySaver())
+    config = {"configurable": {"thread_id": "t"}}
+    graph.invoke(start_input("Hi!"), config)
+    graph.invoke(Command(resume="change my flight"), config)
+    system = model.calls[1][0].content
+    assert "## Modify flight" in system and "## Cancel flight" not in system
+    assert "Booking & Changes" in system
+
+
+def test_stubbed_cancellations_transfers_to_a_human():
+    model = ScriptedModel([route_to("cancellations", "cancel", "AIXC49")])
+    s = Session(model, stubbed=("cancellations",))
+    pending = s.send("cancel AIXC49")
+    assert pending["kind"] == "tool_call" and pending["name"] == TRANSFER_TOOL
+    assert s.send("Transfer successful") == {"kind": "reply", "text": HANDED_OFF_TEXT}
+    assert len(model.calls) == 1  # only the coordinator called the model
+    assert s.state["handed_off"]
+
+
+def test_llm_usage_adds_up_across_coordinator_and_specialist():
+    usage = {"input_tokens": 100, "output_tokens": 10, "total_tokens": 110}
+    model = ScriptedModel(
+        [
+            AIMessage(content="", tool_calls=route_to("booking").tool_calls, usage_metadata=usage),
+            AIMessage(content="Sure.", usage_metadata=usage),
+        ]
+    )
+    s = Session(model)
+    s.send("change my flight")
+    assert s.state["llm_usage"] == {"input_tokens": 200, "output_tokens": 20}

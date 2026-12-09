@@ -12,7 +12,9 @@ tool result and returns where it paused next (docs/architecture.md §5).
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from dataclasses import replace
+from functools import partial
 from typing import Any
 from uuid import uuid4
 
@@ -30,6 +32,7 @@ from tau2.environment.tool import Tool
 from tau2.registry import registry
 
 from airline_agents.agents.baseline import build_baseline_graph, start_input
+from airline_agents.agents.graph import build_multiagent_graph
 from airline_agents.agents.specialist import DEFAULT_LIMITS, Limits, ToolCallingModel
 from airline_agents.config import ModelConfig, Role, get_model_config, is_local
 from airline_agents.llm import build_chat_model
@@ -43,6 +46,11 @@ from airline_agents.observability.tracing import (
 from airline_agents.tools.registry import TOOLS
 
 BASELINE_AGENT_NAME = "airline_ops_baseline"
+MULTIAGENT_AGENT_NAME = "airline_ops"
+# Cancellations & Compensation is a stub (transfer to human) until T-303.
+STUBBED_SPECIALISTS = ("cancellations",)
+multiagent_graph = partial(build_multiagent_graph, stubbed=STUBBED_SPECIALISTS)
+GraphBuilder = Callable[..., Any]  # (model, *, policy, limits, checkpointer) -> compiled graph
 DEFAULT_GREETING = "Hi! How can I help you today?"
 # Set by scripts/run_tau2.py so traces carry the run name and the trial number.
 RUN_NAME_ENV = "AIRLINE_OPS_RUN"
@@ -65,6 +73,7 @@ class Tau2GraphAgent(HalfDuplexAgent[GraphAgentState]):
         tracer: Tracer | None = None,
         trace_info: TraceInfo | None = None,
         run_seed: int | None = None,
+        build_graph: GraphBuilder = build_baseline_graph,
     ) -> None:
         super().__init__(tools=tools, domain_policy=domain_policy)
         self.tracer = tracer or Tracer(None)
@@ -72,6 +81,7 @@ class Tau2GraphAgent(HalfDuplexAgent[GraphAgentState]):
         self.run_seed = run_seed
         self.seed: int | None = None
         self._traces: dict[str, ConversationTrace] = {}
+        self._reported: dict[str, dict[str, int]] = {}  # thread -> tokens already reported
         tau2_names = {tool.name for tool in tools}
         if tau2_names != set(TOOLS):
             raise ValueError(
@@ -79,7 +89,7 @@ class Tau2GraphAgent(HalfDuplexAgent[GraphAgentState]):
                 f"missing {sorted(set(TOOLS) - tau2_names)}, extra {sorted(tau2_names - set(TOOLS))}"
             )
         # The model sees our registry's schemas (tested to match τ²'s), not τ²'s Tool objects.
-        self.graph = build_baseline_graph(
+        self.graph = build_graph(
             model, policy=domain_policy, limits=limits, checkpointer=InMemorySaver()
         )
 
@@ -120,16 +130,18 @@ class Tau2GraphAgent(HalfDuplexAgent[GraphAgentState]):
         return {t.trace_id for t in self._traces.values() if t.trace_id}
 
     def _last_llm_usage(self, state: GraphAgentState) -> tuple[dict[str, int] | None, float | None]:
-        """Tokens (and list-price cost) of the LLM call behind the message we are returning.
+        """Tokens (and list-price cost) of the LLM calls made since the previous message.
 
-        Every pause follows exactly one specialist step, so it is the graph's last message;
-        fixed texts (hand-off, limits) made no LLM call and report no usage.
+        Usually one specialist step; in the multi-agent graph also the coordinator's routing
+        call, which leaves no message of its own. Fixed texts (hand-off, limits) report none.
         """
-        last = self.graph.get_state(_config(state)).values["messages"][-1]
-        usage = getattr(last, "usage_metadata", None)
-        if not usage:
+        total = self.graph.get_state(_config(state)).values.get("llm_usage") or {}
+        before = self._reported.get(state.thread_id, {})
+        self._reported[state.thread_id] = dict(total)
+        prompt = total.get("input_tokens", 0) - before.get("input_tokens", 0)
+        completion = total.get("output_tokens", 0) - before.get("output_tokens", 0)
+        if not (prompt or completion):
             return None, None
-        prompt, completion = usage["input_tokens"], usage["output_tokens"]
         return {"prompt_tokens": prompt, "completion_tokens": completion}, _list_price(
             self.trace_info.model, prompt, completion
         )
@@ -192,6 +204,20 @@ def model_config_from_tau2(llm: str, llm_args: dict[str, Any] | None) -> ModelCo
 
 
 def create_baseline_agent(tools: list[Tool], domain_policy: str, **kwargs: Any) -> Tau2GraphAgent:
+    return _create_agent(tools, domain_policy, BASELINE_AGENT_NAME, build_baseline_graph, kwargs)
+
+
+def create_multiagent_agent(tools: list[Tool], domain_policy: str, **kwargs: Any) -> Tau2GraphAgent:
+    return _create_agent(tools, domain_policy, MULTIAGENT_AGENT_NAME, multiagent_graph, kwargs)
+
+
+def _create_agent(
+    tools: list[Tool],
+    domain_policy: str,
+    name: str,
+    build_graph: GraphBuilder,
+    kwargs: dict[str, Any],
+) -> Tau2GraphAgent:
     llm = kwargs.get("llm")
     cfg = (
         model_config_from_tau2(llm, kwargs.get("llm_args")) if llm else get_model_config(Role.AGENT)
@@ -204,16 +230,24 @@ def create_baseline_agent(tools: list[Tool], domain_policy: str, **kwargs: Any) 
         model=build_chat_model(cfg),
         tracer=get_tracer(),
         trace_info=TraceInfo(
-            agent=BASELINE_AGENT_NAME,
+            agent=name,
             model=cfg.model,
             task_id=str(task.id) if task is not None else None,
             run=os.getenv(RUN_NAME_ENV) or None,
         ),
         run_seed=int(run_seed) if run_seed else None,
+        build_graph=build_graph,
     )
 
 
 def register() -> None:
-    """Make `--agent airline_ops_baseline` available to τ² (safe to call more than once)."""
-    if registry.get_agent_factory(BASELINE_AGENT_NAME) is None:
-        registry.register_agent_factory(create_baseline_agent, BASELINE_AGENT_NAME)
+    """Make `--agent airline_ops_baseline` and `--agent airline_ops` available to τ².
+
+    Safe to call more than once.
+    """
+    for name, factory in (
+        (BASELINE_AGENT_NAME, create_baseline_agent),
+        (MULTIAGENT_AGENT_NAME, create_multiagent_agent),
+    ):
+        if registry.get_agent_factory(name) is None:
+            registry.register_agent_factory(factory, name)

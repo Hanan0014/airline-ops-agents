@@ -1,0 +1,38 @@
+"""Booking & Changes specialist (plan §4.2): book, change flights/cabin, bags, passengers.
+
+A ReAct step over its own tools only (reads + book/update writes; no cancel, no certificates),
+with the booking sections of the policy and the shared working rules. It runs inside the
+multi-agent graph (agents/graph.py), which loops it with the tools node until it replies.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any
+
+from airline_agents.agents.baseline import system_prompt
+from airline_agents.agents.prompts import policy_for
+from airline_agents.agents.roles import tools_for
+from airline_agents.agents.specialist import (
+    DEFAULT_LIMITS,
+    Limits,
+    ToolCallingModel,
+    make_specialist_node,
+)
+
+NAME = "booking"
+ROLE_NOTE = (
+    "You are the Booking & Changes specialist: new bookings, flight/date/cabin changes, "
+    "checked bags and passenger updates. You cannot cancel reservations, refund or send "
+    "certificates; if the customer needs that, tell them and transfer to a human agent."
+)
+
+
+def booking_prompt(policy: str) -> str:
+    return f"{ROLE_NOTE}\n\n{system_prompt(policy_for(NAME, policy))}"
+
+
+def make_booking_node(
+    model: ToolCallingModel, policy: str, limits: Limits = DEFAULT_LIMITS
+) -> Callable[[dict[str, Any]], dict[str, Any]]:
+    return make_specialist_node(model, tools_for(NAME), booking_prompt(policy), limits, name=NAME)

@@ -22,6 +22,7 @@ from airline_agents.agents.specialist import (
     Limits,
     ToolCallingModel,
     agent_view,
+    usage_update,
 )
 
 NAME = "coordinator"
@@ -119,7 +120,7 @@ def make_coordinator_node(
         reply = bound.invoke([system, *agent_view(state.get("messages", []), NAME)])
         usage = getattr(reply, "usage_metadata", None)
         decision = parse_route(reply)
-        counted = {"steps_this_turn": steps + 1}
+        counted = {"steps_this_turn": steps + 1, **usage_update(reply)}
 
         if decision is None:
             asked = reply.text.strip() if not getattr(reply, "tool_calls", None) else ""
