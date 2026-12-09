@@ -158,7 +158,20 @@ def trials_from_results(results: dict[str, Any]) -> list[Trial]:
                 completion_tokens=(
                     sum(u["completion_tokens"] for u in agent_usage) if agent_usage else None
                 ),
-                agent_cost=sim.get("agent_cost"),
+                agent_cost=_agent_cost(sim),
             )
         )
     return trials
+
+
+def _agent_cost(sim: dict) -> float | None:
+    """τ²'s total, or the sum of our messages' costs: τ² reports None when any assistant
+    message lacks a cost, and its fixed greeting never has one."""
+    if sim.get("agent_cost") is not None:
+        return sim["agent_cost"]
+    costs = [
+        m["cost"]
+        for m in sim.get("messages", [])
+        if m.get("role") == "assistant" and m.get("cost") is not None
+    ]
+    return sum(costs) if costs else None

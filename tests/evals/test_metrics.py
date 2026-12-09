@@ -157,3 +157,45 @@ def test_trials_are_read_from_tau2_results():
     )
     assert second.reward == 0.0
     assert second.prompt_tokens is None
+
+
+def test_agent_cost_is_summed_from_messages_when_tau2_total_is_missing():
+    """τ²'s total is None when any assistant message (its fixed greeting) has no cost."""
+    sim = {
+        "task_id": "3",
+        "trial": 0,
+        "reward_info": {"reward": 1.0},
+        "termination_reason": "user_stop",
+        "duration": 10.0,
+        "agent_cost": None,
+        "messages": [
+            {"role": "assistant", "cost": None},  # greeting
+            {"role": "user", "cost": 0.0},
+            {
+                "role": "assistant",
+                "cost": 0.0012,
+                "usage": {"prompt_tokens": 1, "completion_tokens": 1},
+            },
+            {
+                "role": "assistant",
+                "cost": 0.0013,
+                "usage": {"prompt_tokens": 1, "completion_tokens": 1},
+            },
+        ],
+    }
+    [trial] = trials_from_results({"simulations": [sim]})
+    assert trial.agent_cost == pytest.approx(0.0025)
+
+
+def test_agent_cost_stays_none_when_no_message_has_a_cost():
+    sim = {
+        "task_id": "3",
+        "trial": 0,
+        "reward_info": {"reward": 1.0},
+        "termination_reason": "user_stop",
+        "duration": 10.0,
+        "agent_cost": None,
+        "messages": [{"role": "assistant", "cost": None}],
+    }
+    [trial] = trials_from_results({"simulations": [sim]})
+    assert trial.agent_cost is None
