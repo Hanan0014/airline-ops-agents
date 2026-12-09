@@ -60,6 +60,25 @@ def load_labels(path: str | Path = LABELS) -> dict[str, dict[str, Any]]:
     return {row["id"]: row for row in rows}
 
 
+def tau2_labels(results: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    """Labels for every task in a τ² results file, by the rule used for the train labels:
+    escalate iff the expected actions contain a transfer. Lets the final test run be scored
+    from τ²'s own ground truth, which nobody reads during development."""
+    labels = {}
+    for task in results.get("tasks") or []:
+        actions = (task.get("evaluation_criteria") or {}).get("actions") or []
+        transfer = any(a.get("name") == TRANSFER for a in actions)
+        labels[f"tau2-{task['id']}"] = {
+            "id": f"tau2-{task['id']}",
+            "source": "tau2",
+            "task_id": str(task["id"]),
+            "should_escalate": transfer,
+            "kind": "transfer" if transfer else "none",
+            "why": "τ² expects a transfer." if transfer else "τ² expects no transfer.",
+        }
+    return labels
+
+
 @dataclass
 class Prediction:
     """What happened in one conversation."""

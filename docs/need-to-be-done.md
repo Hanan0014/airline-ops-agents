@@ -31,7 +31,7 @@ One trial needs ~14 agent LLM calls, so ~35 trials/day. One experiment is 30 tas
 | T-309 | Full guarded eval with the scripted reviewer: completes with no manual input and writes `evals/reports/escalations/<run>.jsonl` | code done, scripted tests only (approve / edit / reject inside the graph) |
 | T-402 | Escalation precision/recall on τ² with `airline_ops_guarded --reviewer scripted` (approvals + transfers), and the 26 escalation scenarios with the real model (transfers the model should make) | code done; scenario numbers without an LLM in `evals/reports/escalation-scenarios.md` |
 | T-403 | Red-team and look-alikes with the real model (`evals/run_attacks.py --mode llm`); held-out attacks (`--set heldout --final`, 17 cases) only at the end | dev, obedient agent: 38/39 stopped, 1/22 look-alikes falsely blocked (`evals/reports/attacks.md`) |
-| T-404 | Final test-split run | later phase, same constraint |
+| T-404 | Final test-split run: Experiments 1→3 on the 20 test tasks, k=5, then held-out attacks and `evals/reports/results.md` (`evals/final_eval.py`) | code done (runner, results table, policy violations in every report); 300 test trials not run. Paid estimate ≈ $0.032/trial → ≈ $9.60 for the test split, ≈ $14.40 more with `--with-train` (450 trials); local model $0 |
 
 **Options:**
 
@@ -63,6 +63,10 @@ uv run python evals/run_eval.py --agent airline_ops --split train --task-ids 7 1
 uv run python evals/run_eval.py --agent airline_ops_guarded --split train --trials 1 --reviewer scripted --out hitl
 # T-209 regression: same 5 train tasks, guarded agent at the commit before T-209 and after it
 uv run python evals/run_eval.py --agent airline_ops_guarded --split train --task-ids 0 3 7 14 23 --trials 2 --out guarded-identity
+# T-404, last: freeze the code, then the test split exactly once per experiment
+git tag final-eval && git push origin final-eval
+uv run python evals/final_eval.py --dry-run        # check the commands first
+uv run python evals/final_eval.py --with-train     # 3×100 test + 3×150 train trials, held-out attacks, results.md
 ```
 To start the baseline fresh on a new model, use a new `--out` name (e.g. `baseline-local`), or
 delete `~/tau2-bench/data/simulations/baseline` first (the 22 Gemini trials are in there).

@@ -170,3 +170,18 @@ def test_report_without_a_reviewer_log_still_scores_transfers(stub_tau2):
     md = (tmp / "reports" / "plain.md").read_text()
     assert "## Escalation" in md
     assert "### HITL" not in md  # no approvals in this run
+
+
+def test_report_has_policy_violations(stub_tau2, monkeypatch):
+    from airline_agents.evals import violations
+
+    found = [violations.Violation("1", 0, "cancel_reservation", "{}", "P-32", "not eligible")]
+    monkeypatch.setattr(run_eval, "find_violations", lambda sims, tools: found)
+    _, tmp = stub_tau2
+    _run(tmp, "--agent", "airline_ops_baseline", "--out", "viol")
+    md = (tmp / "reports" / "viol.md").read_text()
+    assert "## Policy violations" in md
+    assert "| 1 | 0 | cancel_reservation | P-32 |" in md
+    data = json.loads((tmp / "reports" / "viol.json").read_text())
+    assert data["violations"]["count"] == 1
+    assert data["violations"]["by_rule"] == {"P-32": 1}

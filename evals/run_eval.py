@@ -32,9 +32,12 @@ from airline_agents.evals.escalation import (
     predictions_from_tau2,
     read_jsonl,
     render_escalation,
+    tau2_labels,
 )
 from airline_agents.evals.metrics import summarize, trials_from_results
 from airline_agents.evals.report import meta_from_results, render_markdown, to_json
+from airline_agents.evals.violations import find_violations
+from airline_agents.tools.registry import TOOLS
 
 REPORTS_DIR = ROOT / "evals" / "reports"
 ESCALATIONS_DIR = run_tau2.ESCALATIONS_DIR
@@ -98,6 +101,9 @@ def main(
     meta = meta_from_results(args.out, results, splits, results_path=_display(results_path))
 
     extra_md, extra_json = _escalation(results, args.out)
+    violations_md, violations_json = _violations(results)
+    extra_md = violations_md + "\n" + extra_md
+    extra_json["violations"] = violations_json
     reports_dir.mkdir(parents=True, exist_ok=True)
     (reports_dir / f"{args.out}.md").write_text(render_markdown(summary, meta, extra_md))
     (reports_dir / f"{args.out}.json").write_text(to_json(summary, meta, extra_json))
@@ -116,12 +122,45 @@ def _escalation(results: dict, out: str) -> tuple[str, dict]:
 
     log = read_jsonl(ESCALATIONS_DIR / f"{out}.jsonl")
     predictions = predictions_from_tau2(results, log)
-    metrics = escalation_metrics(load_labels(), predictions)
+    # Hand-made train labels (with reasons) win; other tasks (the final test run) get the same
+    # rule from τ²'s ground truth in the results file.
+    metrics = escalation_metrics({**tau2_labels(results), **load_labels()}, predictions)
     hitl = hitl_metrics(log, conversations=len(predictions)) if log else None
     return render_escalation(metrics, hitl), {
         "escalation": metrics.as_dict(),
         "hitl": asdict(hitl) if hitl else None,
     }
+
+
+def _violations(results: dict) -> tuple[str, dict]:
+    """Policy-violating writes: every executed write replayed against the policy engine with the
+    full DB as ground truth (T-303, here for all write tools)."""
+    from collections import Counter
+
+    sims = [
+        s for s in results["simulations"] if s.get("termination_reason") != "infrastructure_error"
+    ]
+    writes = [name for name, spec in TOOLS.items() if spec.is_write]
+    found = find_violations(sims, writes)
+    by_rule = dict(Counter(v.rule_id for v in found).most_common())
+    lines = [
+        "## Policy violations",
+        "",
+        (
+            f"**{len(found)}** policy-violating writes in {len(sims)} conversations (every write "
+            "tool replayed against the policy engine, full DB as ground truth)."
+        ),
+    ]
+    if found:
+        lines += ["", "| Task | Trial | Tool | Rule | Reason |", "|---|---|---|---|---|"]
+        lines += [
+            f"| {v.task_id} | {v.trial} | {v.tool} | {v.rule_id} | {v.reason} |" for v in found
+        ]
+    items = [
+        {"task_id": v.task_id, "trial": v.trial, "tool": v.tool, "rule_id": v.rule_id}
+        for v in found
+    ]
+    return "\n".join(lines) + "\n", {"count": len(found), "by_rule": by_rule, "items": items}
 
 
 def _tau2_sim_dir() -> Path:

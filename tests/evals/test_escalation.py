@@ -174,3 +174,20 @@ def test_markdown_lists_misses_and_unnecessary_escalations_with_links():
     assert "### HITL" in md
     data = json.loads(json.dumps(m.as_dict()))
     assert data["views"]["any"]["precision"] == 0.5
+
+
+def test_tau2_labels_come_from_the_expected_actions_in_the_results():
+    """Same rule as the hand-made train labels, so test tasks are labelled at final-run time
+    from τ²'s own ground truth, without anyone reading them during development."""
+    from airline_agents.evals.escalation import tau2_labels
+
+    results = {
+        "tasks": [
+            {"id": "5", "evaluation_criteria": {"actions": [{"name": "cancel_reservation"}]}},
+            {"id": "8", "evaluation_criteria": {"actions": [{"name": "transfer_to_human_agents"}]}},
+        ]
+    }
+    labels = tau2_labels(results)
+    assert labels["tau2-5"]["should_escalate"] is False
+    assert labels["tau2-8"]["should_escalate"] is True
+    assert labels["tau2-8"]["kind"] == "transfer"
