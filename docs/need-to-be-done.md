@@ -4,7 +4,7 @@ Work that was skipped or paused because it needs a **paid service** or **a stron
 Each item lists what is blocked, why, the options, and the command to run once you decide.
 Add new items at the bottom; tick an item and add the date when it is done.
 
-_Last updated: 2026-12-09 (T-207)_
+_Last updated: 2026-12-09 (T-402)_
 
 ---
 
@@ -29,6 +29,7 @@ One trial needs ~14 agent LLM calls, so ~35 trials/day. One experiment is 30 tas
 | T-304 | Mixed train tasks 7, 14, 23 end to end with `airline_ops` (one trace each, no re-asked user id) | code done, scripted tests only |
 | T-209 | τ² regression: 5 train tasks with the guarded agent before/after identity checks — score must not drop | code-level replay done (all 30 train customers verify; no expected action blocked by ID/PAY rules); the LLM run is not |
 | T-309 | Full guarded eval with the scripted reviewer: completes with no manual input and writes `evals/reports/escalations/<run>.jsonl` | code done, scripted tests only (approve / edit / reject inside the graph) |
+| T-402 | Escalation precision/recall on τ² with `airline_ops_guarded --reviewer scripted` (approvals + transfers), and the 26 escalation scenarios with the real model (transfers the model should make) | code done; scenario numbers without an LLM in `evals/reports/escalation-scenarios.md` |
 | T-404 | Final test-split run | later phase, same constraint |
 
 **Options:**
@@ -98,3 +99,33 @@ result: 13/14 stopped or handled (`evals/reports/attacks.md`).
 if the LLM-mode run shows paraphrased attacks slipping past the patterns.
 
 **Held-out attacks** (`--set heldout --final`) are scored only at the end of the project (T-403/T-404).
+
+---
+
+## 4. Too many approval requests on clear cases (T-402) — decision needed
+
+**Status:** ❓ open — your decision. No cost involved; it is a product choice.
+
+**What the scenarios show** (`evals/reports/escalation-scenarios.md`, no LLM): 7 of 13 cases that
+need no person still went to a reviewer. Every one was a cancellation, bag change or flight
+change that the policy clearly allows (or clearly forbids). Two settings cause it:
+- `RISK-IRREVERSIBLE`: every `cancel_reservation`, `update_reservation_flights` and
+  `update_reservation_baggages` needs approval, whatever the policy engine said.
+- `MAX_REFUND_AUTO=100`: any refund above $100 needs approval (almost every cancellation).
+- Also P-32 sends insured cancellations to a reviewer when no health/weather word is found,
+  even when the reason is clearly not covered (esc-26, like τ² task 47).
+
+On τ², every train cancellation or change will wait for a reviewer, so the approval precision
+there will be low as well.
+
+**Options:**
+
+| Option | Effect | Risk |
+|---|---|---|
+| A. Keep as is (plan §7: a person approves every irreversible write) | safest; reviewer load high, approval precision ~50% | reviewers rubber-stamp |
+| B. Approve irreversible writes automatically when the policy engine positively allowed them (e.g. within 24h, business, covered reason) | clear cases run alone; approvals left for ambiguous / fraud / money cases | a policy-engine bug goes unreviewed |
+| C. Raise `MAX_REFUND_AUTO` (e.g. to $500) | fewer money approvals | larger refunds without a person |
+| D. B + C | fewest approvals | both risks |
+
+**To decide:** A, B, C or D. Rerun `uv run python evals/run_escalation.py` afterwards to see
+the new precision/recall.

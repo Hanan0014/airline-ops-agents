@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import random
 
 import pytest
 from langchain_core.messages import AIMessage
@@ -417,3 +418,21 @@ def test_guarded_agent_asks_the_scripted_reviewer_inside_tau2(monkeypatch):
         env.get_tools(), env.get_policy(), llm="ollama/test-model", task=task
     )
     assert seen["approver"].task_id == str(task.id)
+
+
+def test_agent_tells_the_scripted_reviewer_which_trial_it_is():
+    from airline_agents.hitl.scripted_reviewer import InMemoryEscalationLog, ScriptedReviewer
+
+    env = get_environment()
+    reviewer = ScriptedReviewer("0", [], log=InMemoryEscalationLog())
+    agent = Tau2GraphAgent(
+        tools=env.get_tools(),
+        domain_policy=env.get_policy(),
+        model=ScriptedModel([AIMessage(content="Hi")]),
+        run_seed=42,
+        reviewer=reviewer,
+    )
+    first_trial_seed = random.Random(42).randint(0, 1_000_000)  # how τ² seeds trial 0
+    agent.set_seed(first_trial_seed)
+    agent.get_init_state()
+    assert reviewer.trial == 0

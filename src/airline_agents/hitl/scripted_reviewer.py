@@ -110,6 +110,7 @@ class ScriptedReviewer:
         self.expected = [a for a in actions if a.get("requestor", "assistant") == "assistant"]
         self.expects_transfer = any(a["name"] == TRANSFER_TOOL for a in self.expected)
         self.log = log
+        self.trial: int | None = None  # set by the τ² agent when the conversation starts
 
     @classmethod
     def from_task(cls, task: Any, *, log: EscalationLog) -> ScriptedReviewer:
@@ -141,6 +142,7 @@ class ScriptedReviewer:
             {
                 "timestamp": datetime.now(UTC).isoformat(timespec="seconds"),
                 "task_id": self.task_id,
+                "trial": self.trial,
                 "agent": request.get("agent", ""),
                 "tool": tool,
                 "args": mask_data(args),

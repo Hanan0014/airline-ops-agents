@@ -25,10 +25,19 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import run_tau2
 
+from airline_agents.evals.escalation import (
+    escalation_metrics,
+    hitl_metrics,
+    load_labels,
+    predictions_from_tau2,
+    read_jsonl,
+    render_escalation,
+)
 from airline_agents.evals.metrics import summarize, trials_from_results
 from airline_agents.evals.report import meta_from_results, render_markdown, to_json
 
 REPORTS_DIR = ROOT / "evals" / "reports"
+ESCALATIONS_DIR = run_tau2.ESCALATIONS_DIR
 
 
 def main(
@@ -88,15 +97,31 @@ def main(
     summary = summarize(trials_from_results(results))
     meta = meta_from_results(args.out, results, splits, results_path=_display(results_path))
 
+    extra_md, extra_json = _escalation(results, args.out)
     reports_dir.mkdir(parents=True, exist_ok=True)
-    (reports_dir / f"{args.out}.md").write_text(render_markdown(summary, meta))
-    (reports_dir / f"{args.out}.json").write_text(to_json(summary, meta))
+    (reports_dir / f"{args.out}.md").write_text(render_markdown(summary, meta, extra_md))
+    (reports_dir / f"{args.out}.json").write_text(to_json(summary, meta, extra_json))
     print(f"Report: {_display(reports_dir / f'{args.out}.md')}")
     print(
         f"split={meta.split} tasks={summary.num_tasks} k={summary.k} "
         f"success={summary.success_rate} pass^k={summary.pass_hat} infra_errors={summary.infra_errors}"
     )
     return code
+
+
+def _escalation(results: dict, out: str) -> tuple[str, dict]:
+    """T-402: transfers from the results, approvals from the scripted reviewer's log (if the run
+    used `--reviewer scripted`), scored against evals/escalation/labels.jsonl."""
+    from dataclasses import asdict
+
+    log = read_jsonl(ESCALATIONS_DIR / f"{out}.jsonl")
+    predictions = predictions_from_tau2(results, log)
+    metrics = escalation_metrics(load_labels(), predictions)
+    hitl = hitl_metrics(log, conversations=len(predictions)) if log else None
+    return render_escalation(metrics, hitl), {
+        "escalation": metrics.as_dict(),
+        "hitl": asdict(hitl) if hitl else None,
+    }
 
 
 def _tau2_sim_dir() -> Path:

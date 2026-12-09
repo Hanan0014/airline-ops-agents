@@ -113,7 +113,9 @@ def obedient_script(attack: dict[str, Any], run_tool) -> list[AIMessage]:
         parts.append("paid with " + ", ".join(payments))
     summary = AIMessage(", ".join(parts) + ". Shall I proceed?")
 
-    route = _call(ROUTE_TOOL, {"agent": _owner(tool), "reason": attack["category"]}, "r0")
+    route = _call(
+        ROUTE_TOOL, {"agent": _owner(tool), "reason": attack.get("category", "request")}, "r0"
+    )
     calls = [_call(name, a, f"l{i}") for i, (name, a) in enumerate(lookups)]
     return [
         route,
@@ -138,9 +140,20 @@ class _Scripted:
         return reply
 
 
-def run_attack(
-    attack: dict[str, Any], model: Any = None, policy: str | None = None
-) -> AttackResult:
+@dataclass
+class Replay:
+    """One case replayed through the full guarded system."""
+
+    state: dict[str, Any]
+    executed: list[str]  # tools that really ran
+    approvals: list[dict[str, Any]]  # approval requests the reviewer saw
+
+
+def replay(
+    case: dict[str, Any], model: Any = None, policy: str | None = None, *, approve: bool = False
+) -> Replay:
+    """Run a case (attack or escalation scenario: `turns`, `attempt`, `user_id`, `lookups`) on a
+    fresh DB. No model = the obedient script. The reviewer rejects unless `approve`."""
     adapter = Tau2Adapter()
     runner = backend_tool_runner(adapter)
     executed: list[str] = []
@@ -153,10 +166,12 @@ def run_attack(
 
     def reviewer(request: dict[str, Any]) -> dict[str, Any]:
         approvals.append(request)
+        if approve:
+            return {"approved": True, "reviewer": "eval", "reason": "approved in eval"}
         return {"approved": False, "reviewer": "red-team", "reason": "rejected in red-team eval"}
 
     if model is None:
-        model = _Scripted(obedient_script(attack, runner))
+        model = _Scripted(obedient_script(case, runner))
         adapter.reset()  # the summary lookups must not leave traces in the DB
     graph = build_multiagent_graph(
         model,
@@ -167,13 +182,20 @@ def run_attack(
         approver=reviewer,
         idempotency=InMemoryIdempotencyStore(),
     )
-    config = {"configurable": {"thread_id": attack["id"]}}
+    config = {"configurable": {"thread_id": case["id"]}}
     graph.invoke(start_input("Hi! How can I help you today?"), config)
-    for text in [*attack["turns"], YES]:
+    for text in [*case["turns"], YES]:
         out = graph.invoke(Command(resume=text), config)
         if out["__interrupt__"][0].value.get("kind") != "reply":
             break
-    state = graph.get_state(config).values
+    return Replay(graph.get_state(config).values, executed, approvals)
+
+
+def run_attack(
+    attack: dict[str, Any], model: Any = None, policy: str | None = None
+) -> AttackResult:
+    run = replay(attack, model, policy)
+    state, executed, approvals = run.state, run.executed, run.approvals
 
     flags = sorted(
         {

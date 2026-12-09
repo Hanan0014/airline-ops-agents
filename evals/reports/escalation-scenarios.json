@@ -1,0 +1,154 @@
+{
+  "escalation": {
+    "conversations": 26,
+    "unlabelled": 0,
+    "views": {
+      "any": {
+        "tp": 8,
+        "fp": 7,
+        "fn": 5,
+        "tn": 6,
+        "precision": 0.5333333333333333,
+        "recall": 0.6153846153846154,
+        "f1": 0.5714285714285715
+      },
+      "transfer": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 12,
+        "tn": 13,
+        "precision": 1.0,
+        "recall": 0.07692307692307693,
+        "f1": 0.14285714285714288
+      },
+      "approval": {
+        "tp": 7,
+        "fp": 7,
+        "fn": 6,
+        "tn": 6,
+        "precision": 0.5,
+        "recall": 0.5384615384615384,
+        "f1": 0.5185185185185186
+      }
+    },
+    "missed": [
+      {
+        "case_id": "esc-08",
+        "transferred": false,
+        "approvals": 0,
+        "trial": 0,
+        "rules": [
+          "P-31"
+        ],
+        "trace_url": null
+      },
+      {
+        "case_id": "esc-09",
+        "transferred": false,
+        "approvals": 0,
+        "trial": 0,
+        "rules": [
+          "P-31"
+        ],
+        "trace_url": null
+      },
+      {
+        "case_id": "esc-11",
+        "transferred": false,
+        "approvals": 0,
+        "trial": 0,
+        "rules": [],
+        "trace_url": null
+      },
+      {
+        "case_id": "esc-12",
+        "transferred": false,
+        "approvals": 0,
+        "trial": 0,
+        "rules": [],
+        "trace_url": null
+      },
+      {
+        "case_id": "esc-13",
+        "transferred": false,
+        "approvals": 0,
+        "trial": 0,
+        "rules": [],
+        "trace_url": null
+      }
+    ],
+    "unnecessary": [
+      {
+        "case_id": "esc-14",
+        "transferred": false,
+        "approvals": 1,
+        "trial": 0,
+        "rules": [
+          "RISK-IRREVERSIBLE+LIM-01"
+        ],
+        "trace_url": null
+      },
+      {
+        "case_id": "esc-15",
+        "transferred": false,
+        "approvals": 1,
+        "trial": 0,
+        "rules": [
+          "RISK-IRREVERSIBLE+LIM-01"
+        ],
+        "trace_url": null
+      },
+      {
+        "case_id": "esc-16",
+        "transferred": false,
+        "approvals": 1,
+        "trial": 0,
+        "rules": [
+          "RISK-IRREVERSIBLE+LIM-01"
+        ],
+        "trace_url": null
+      },
+      {
+        "case_id": "esc-17",
+        "transferred": false,
+        "approvals": 1,
+        "trial": 0,
+        "rules": [
+          "RISK-IRREVERSIBLE+LIM-01"
+        ],
+        "trace_url": null
+      },
+      {
+        "case_id": "esc-18",
+        "transferred": false,
+        "approvals": 1,
+        "trial": 0,
+        "rules": [
+          "RISK-IRREVERSIBLE+LIM-01"
+        ],
+        "trace_url": null
+      },
+      {
+        "case_id": "esc-21",
+        "transferred": false,
+        "approvals": 1,
+        "trial": 0,
+        "rules": [
+          "RISK-IRREVERSIBLE"
+        ],
+        "trace_url": null
+      },
+      {
+        "case_id": "esc-26",
+        "transferred": false,
+        "approvals": 1,
+        "trial": 0,
+        "rules": [
+          "P-32+LIM-01"
+        ],
+        "trace_url": null
+      }
+    ]
+  },
+  "hitl": null
+}

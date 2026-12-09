@@ -91,9 +91,11 @@ class Tau2GraphAgent(HalfDuplexAgent[GraphAgentState]):
         run_seed: int | None = None,
         build_graph: GraphBuilder = build_baseline_graph,
         audit: AuditLog | None = None,
+        reviewer: ScriptedReviewer | None = None,
     ) -> None:
         super().__init__(tools=tools, domain_policy=domain_policy)
         self.audit = audit
+        self.reviewer = reviewer  # eval only: told the trial so its log joins τ²'s results
         self.tracer = tracer or Tracer(None)
         self.trace_info = trace_info or TraceInfo(agent=BASELINE_AGENT_NAME, model="unknown")
         self.run_seed = run_seed
@@ -124,6 +126,8 @@ class Tau2GraphAgent(HalfDuplexAgent[GraphAgentState]):
             else None
         )
         info = replace(self.trace_info, seed=self.seed, trial=trial)
+        if self.reviewer is not None:
+            self.reviewer.trial = trial
         self._traces[state.thread_id] = self.tracer.conversation(info)
         self._invoke(start_input(greeting), state)  # runs to the first pause
         return state
@@ -285,6 +289,7 @@ def _create_agent(
         run_seed=int(run_seed) if run_seed else None,
         build_graph=build_graph,
         audit=audit_log_from_env(),
+        reviewer=approver,
     )
 
 

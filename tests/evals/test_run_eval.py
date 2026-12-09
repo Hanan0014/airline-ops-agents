@@ -145,3 +145,28 @@ def test_reviewer_defaults_to_auto(stub_tau2):
     _run(tmp, "--agent", "airline_ops_guarded", "--out", "plain")
     [argv] = calls
     assert argv[argv.index("--reviewer") + 1] == "auto"
+
+
+def test_report_has_escalation_and_hitl_from_the_reviewer_log(stub_tau2, tmp_path, monkeypatch):
+    _, tmp = stub_tau2
+    logs = tmp_path / "escalations"
+    logs.mkdir()
+    monkeypatch.setattr(run_eval, "ESCALATIONS_DIR", logs)
+    (logs / "hitl.jsonl").write_text(
+        json.dumps({"task_id": TRAIN[0], "trial": 0, "trigger": "P-32", "decision": "edit"}) + "\n"
+    )
+    _run(tmp, "--agent", "airline_ops_guarded", "--out", "hitl", "--reviewer", "scripted")
+    md = (tmp / "reports" / "hitl.md").read_text()
+    assert "## Escalation" in md
+    assert "| Overridden (edited or rejected) | 100.0% |" in md
+    data = json.loads((tmp / "reports" / "hitl.json").read_text())
+    assert data["escalation"]["views"]["approval"]["fp"] == 1
+    assert data["hitl"]["requests"] == 1
+
+
+def test_report_without_a_reviewer_log_still_scores_transfers(stub_tau2):
+    _, tmp = stub_tau2
+    _run(tmp, "--agent", "airline_ops_baseline", "--out", "plain")
+    md = (tmp / "reports" / "plain.md").read_text()
+    assert "## Escalation" in md
+    assert "### HITL" not in md  # no approvals in this run

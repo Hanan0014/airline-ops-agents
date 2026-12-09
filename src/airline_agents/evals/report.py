@@ -61,7 +61,8 @@ def _num(value: float | None, fmt: str = "{:.1f}") -> str:
     return "—" if value is None else fmt.format(value)
 
 
-def render_markdown(summary: Summary, meta: RunMeta) -> str:
+def render_markdown(summary: Summary, meta: RunMeta, extra: str = "") -> str:
+    """`extra`: more sections (e.g. escalation, T-402), appended at the end."""
     lines = [f"# Eval: {meta.run}", ""]
     if meta.split == "test":
         lines += ["> ⚠ TEST split — final numbers only. Do not tune on these results.", ""]
@@ -137,6 +138,8 @@ def render_markdown(summary: Summary, meta: RunMeta) -> str:
     for task, results in summary.per_task.items():
         marks = "".join("✓" if ok else "✗" for ok in results)
         lines.append(f"| {task} | {marks} | {sum(results)}/{len(results)} |")
+    if extra:
+        lines += ["", extra.rstrip("\n")]
     return "\n".join(lines) + "\n"
 
 
@@ -177,7 +180,7 @@ def _pct(value: float | None) -> float | None:
     return None if value is None else value * 100
 
 
-def to_json(summary: Summary, meta: RunMeta) -> str:
+def to_json(summary: Summary, meta: RunMeta, extra: dict | None = None) -> str:
     metrics = asdict(summary)
     metrics["complete"] = summary.complete
-    return json.dumps({"meta": asdict(meta), "metrics": metrics}, indent=2)
+    return json.dumps({"meta": asdict(meta), "metrics": metrics, **(extra or {})}, indent=2)

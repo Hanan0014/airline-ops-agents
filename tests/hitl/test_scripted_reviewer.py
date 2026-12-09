@@ -176,3 +176,11 @@ def test_graph_skips_an_action_the_ground_truth_does_not_have():
     assert done == []
     assert record["escalation_needed"] is True
     assert s.tool_results()[-1].startswith("Rejected by reviewer")
+
+
+def test_log_carries_the_trial_set_by_the_agent():
+    log = InMemoryEscalationLog()
+    review = reviewer(CANCEL, log=log)
+    review.trial = 3
+    review(request("cancel_reservation", {"reservation_id": "K1NW8N"}))
+    assert log.records()[0]["trial"] == 3
