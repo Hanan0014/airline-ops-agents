@@ -273,6 +273,7 @@ def test_guarded_agent_blocks_an_unconfirmed_write_inside_tau2():
     model = ScriptedModel(
         [
             route_to("booking"),
+            tool_call("get_user_details", {"user_id": "mia_li_3668"}, "c0"),
             tool_call("get_reservation_details", {"reservation_id": "AIXC49"}, "c1"),
             tool_call(
                 "update_reservation_passengers",
@@ -282,9 +283,11 @@ def test_guarded_agent_blocks_an_unconfirmed_write_inside_tau2():
             AIMessage(content="I need your confirmation first."),
         ]
     )
-    run = _run(model, ["Fix the names on AIXC49", STOP], build_graph=guarded_graph)
+    run = _run(
+        model, ["I'm Mia Li, mia_li_3668. Fix the names on AIXC49", STOP], build_graph=guarded_graph
+    )
     calls = [c.name for m in run.messages if m.role == "assistant" for c in (m.tool_calls or [])]
-    assert calls == ["get_reservation_details"]  # the update never reached τ²
+    assert calls == ["get_user_details", "get_reservation_details"]  # the update never ran
 
 
 def test_guarded_agent_writes_every_decision_to_the_audit_log_once():
@@ -296,6 +299,7 @@ def test_guarded_agent_writes_every_decision_to_the_audit_log_once():
     model = ScriptedModel(
         [
             route_to("booking"),
+            tool_call("get_user_details", {"user_id": "mia_li_3668"}, "c0"),
             tool_call("get_reservation_details", {"reservation_id": "AIXC49"}, "c1"),
             tool_call(
                 "update_reservation_passengers",
@@ -306,8 +310,14 @@ def test_guarded_agent_writes_every_decision_to_the_audit_log_once():
         ]
     )
     audit = InMemoryAuditLog()
-    _run(model, ["Fix the names on AIXC49", STOP], build_graph=guarded_graph, audit=audit)
-    [row] = audit.rows()
+    _run(
+        model,
+        ["I'm Mia Li, mia_li_3668. Fix the names on AIXC49", STOP],
+        build_graph=guarded_graph,
+        audit=audit,
+    )
+    [verified, row] = audit.rows()
+    assert (verified.layer, verified.outcome) == ("identity", "VERIFIED")
     assert (row.layer, row.outcome, row.tool) == (
         "policy",
         "BLOCK",

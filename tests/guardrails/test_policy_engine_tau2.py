@@ -93,3 +93,58 @@ def test_expected_writes_are_never_blocked(task, adapter, initial_facts):
         result = run(action.name, action.arguments)
         assert not result.startswith("Error"), result
         facts = update_facts(facts, action.name, action.arguments, result)
+
+
+# ---------------------------------------------------------------- identity & payments (T-209)
+
+ALL_TRAIN = [t for t in get_tasks("base") if t.id in TRAIN]
+
+
+def _customer(task):
+    """The task's user id and what the simulated customer knows (train split only)."""
+    import re
+
+    instr = task.user_scenario.instructions
+    said = [
+        str(getattr(instr, k, "") or "")
+        for k in ("reason_for_call", "known_info", "task_instructions")
+    ]
+    match = re.search(r"user id is:?\s*'?([a-z_]+_\d+)", " ".join(said))
+    return (match.group(1) if match else None), said
+
+
+def test_train_customers_can_verify_by_name(initial_facts):
+    """Verification must not lock out genuine τ² customers: their known info has the full name
+    (or, task 7, a reservation code) of the profile they claim (docs/identity-and-fraud.md §1)."""
+    from airline_agents.guardrails.identity import NameMatchVerifier
+
+    verifier = NameMatchVerifier()
+    unverifiable = []
+    for task in ALL_TRAIN:
+        user_id, said = _customer(task)
+        profile = initial_facts["users"].get(user_id)
+        if profile is None or verifier.verify(profile, said).status != "verified":
+            unverifiable.append(task.id)
+    assert unverifiable == []
+
+
+@pytest.mark.parametrize("task", TASKS, ids=lambda t: f"task-{t.id}")
+def test_expected_writes_pass_identity_and_payment_rules(task, adapter, initial_facts):
+    from airline_agents.guardrails.identity import check_identity, empty_identity
+    from airline_agents.guardrails.payments import check_payment
+
+    adapter.reset()
+    run = backend_tool_runner(adapter)
+    facts = copy.deepcopy(initial_facts)
+    user_id, _ = _customer(task)
+    identity = {**empty_identity(), "verified_user_id": user_id, "users_tried": [user_id]}
+    for action in task.evaluation_criteria.actions:
+        if action.name not in TOOLS:
+            continue
+        gate = check_identity(action.name, action.arguments, identity, facts)
+        assert not gate.blocked, (action.name, action.arguments, gate)
+        if TOOLS[action.name].is_write:
+            paid = check_payment(Action(action.name, action.arguments), facts, user_id, [])
+            assert not paid.blocked, (action.name, action.arguments, paid)
+            result = run(action.name, action.arguments)
+            facts = update_facts(facts, action.name, action.arguments, result)

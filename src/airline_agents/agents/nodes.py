@@ -10,7 +10,9 @@
   run pauses with {"kind": "approval", ...} for a human. With an `idempotency` store a write is
   claimed right before it runs, so a retried or duplicated write is blocked (IDEM-01) and gets
   the original result. Every result updates `facts`.
-  Every guardrail decision is traced as a `guardrail.<layer>` span and appended to
+  With guardrails every tool also passes the identity gate (T-209): nothing personal before the
+  customer is verified, nothing of another customer's (ID-01); lookups the customer may not see
+  are withheld from the model. Every guardrail decision is traced as a `guardrail.<layer>` span and appended to
   `guardrail_log` with PII-masked args; the runtime turns that log into audit rows (T-208).
 """
 
@@ -27,16 +29,32 @@ from langgraph.types import interrupt
 
 from airline_agents.agents.specialist import AgentState
 from airline_agents.guardrails.audit import masked_args
-from airline_agents.guardrails.facts import facts_from_result
+from airline_agents.guardrails.facts import empty_facts, facts_from_result, update_facts
+from airline_agents.guardrails.fraud import (
+    action_signals,
+    identity_signals,
+    signals_from_input,
+    union_signals,
+)
 from airline_agents.guardrails.idempotency import (
     IdempotencyStore,
     action_keys,
     duplicate_message,
 )
+from airline_agents.guardrails.identity import (
+    LOOKUP_TOOL,
+    check_identity,
+    empty_identity,
+    evaluate_identity,
+    note_lookup,
+    withhold_result,
+)
 from airline_agents.guardrails.input_checks import check_input
 from airline_agents.guardrails.limits import MoneyLedger, MoneyLimits, payout_from_result
+from airline_agents.guardrails.output_mask import mask_reply
 from airline_agents.guardrails.permissions import BASELINE, check_permission, log_block
 from airline_agents.guardrails.pipeline import Approver, approval_request, check_write
+from airline_agents.guardrails.policy_engine import Action
 from airline_agents.observability.tracing import record_guardrail_event, record_tool_call
 from airline_agents.tools.registry import TOOLS
 
@@ -54,28 +72,65 @@ def customer_node(state: AgentState) -> dict[str, Any]:
 def make_customer_node(
     input_checks: bool,
 ) -> Callable[[AgentState, RunnableConfig], dict[str, Any]]:
-    """The customer pause; with `input_checks`, each message is checked (T-207): card and bank
-    numbers are masked before anything stores or sees them, flags are logged and traced."""
+    """The customer pause. With `input_checks` (guarded graphs):
+
+    - the agent's reply is masked before it leaves (no email, address, DOB, card numbers; T-209);
+    - each customer message is checked (T-207): card and bank numbers are masked before anything
+      stores or sees them, flags are logged and traced and become fraud signals (T-209);
+    - identity is re-checked against every looked-up profile (the name may come later, T-209).
+    """
     if not input_checks:
         return lambda state, config: customer_node(state)
 
     def customer(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
         said = state["messages"][-1]
-        text = interrupt({"kind": "reply", "text": said.content})
+        facts = state.get("facts")
+        reply, masked = (
+            mask_reply(said.content, facts)
+            if isinstance(said.content, str)
+            else (said.content, False)
+        )
+        text = interrupt({"kind": "reply", "text": reply})
         result = check_input(text)
+        events: list[dict[str, str]] = []
+        if masked:
+            events.append(
+                {
+                    "guardrail": "output",
+                    "action": "MASKED",
+                    "rule_id": "OUTPUT-01",
+                    "reason": "personal data removed from the reply",
+                    "agent": said.name or BASELINE,
+                    "tool": "",
+                }
+            )
+        if result.flags:
+            log.warning("guardrail=input risk=%s flags=%s", result.risk_level, result.flags)
+            events.append(result.as_event())
+        identity, identity_events = evaluate_identity(
+            state.get("identity"), facts, [*customer_texts(state["messages"]), result.masked_text]
+        )
+        events += identity_events
+        for event in events:
+            record_guardrail_event(config, event)
         update: dict[str, Any] = {
             "messages": [HumanMessage(content=result.masked_text)],
             "steps_this_turn": 0,
             "input_risk": result.risk_level,
+            "identity": identity,
+            "fraud_signals": signals_from_input(result.flags),
         }
-        if result.flags:
-            event = result.as_event()
-            log.warning("guardrail=input risk=%s flags=%s", result.risk_level, result.flags)
-            record_guardrail_event(config, event)
-            update["guardrail_log"] = [event]
+        if events:
+            update["guardrail_log"] = events
         return update
 
     return customer
+
+
+def customer_texts(messages: list[Any]) -> list[str]:
+    return [
+        m.content for m in messages if isinstance(m, HumanMessage) and isinstance(m.content, str)
+    ]
 
 
 def make_tools_node(
@@ -93,6 +148,8 @@ def make_tools_node(
         agent = message.name or BASELINE
         name, args = call["name"], call["args"]
 
+        extra: dict[str, Any] = {}  # state updates beyond the tool message
+
         def answer(text: str, events: list[dict[str, str]]) -> dict[str, Any]:
             # Spans are emitted only here, on the run that finishes: a node that pauses
             # (approval, τ² tool call) is re-run from the top on resume.
@@ -102,6 +159,7 @@ def make_tools_node(
             return {
                 "messages": [ToolMessage(content=text, tool_call_id=call["id"])],
                 "guardrail_log": events,
+                **extra,
             }
 
         verdict = check_permission(agent, name)
@@ -110,7 +168,24 @@ def make_tools_node(
             return answer(f"Error: Permission denied. {verdict.reason}", [verdict.as_event()])
 
         events: list[dict[str, str]] = []
+        identity = {**empty_identity(), **(state.get("identity") or {})}
+        if guardrails:
+            gate = check_identity(name, args, identity, state.get("facts"))
+            if gate.blocked:
+                log.warning("guardrail=identity action=BLOCK rule=%s tool=%s", gate.rule_id, name)
+                return answer(
+                    f"BLOCKED by {gate.rule_id}: {gate.reason}",
+                    [gate.as_event("identity", agent, name)],
+                )
+
         if guardrails and TOOLS[name].is_write:
+            facts = state.get("facts") or empty_facts()
+            raised = action_signals(Action(name, args), facts, identity["verified_user_id"])
+            if raised:
+                extra["fraud_signals"] = raised
+            signals = union_signals(
+                union_signals(state.get("fraud_signals"), identity_signals(identity)), raised
+            )
             decision = check_write(
                 name,
                 args,
@@ -119,6 +194,8 @@ def make_tools_node(
                 money_limits=money_limits,
                 ledger=ledger,
                 input_risk=state.get("input_risk"),
+                identity=identity,
+                signals=signals,
             )
             event = decision.as_event("policy", agent, name)
             events.append(event)
@@ -174,6 +251,22 @@ def make_tools_node(
         else:
             result = interrupt({"kind": "tool_call", "id": call["id"], "name": name, "args": args})
         record_tool_call(config, name, args, result)
+        shown = result
+        if guardrails:
+            if name == LOOKUP_TOOL:
+                identity = note_lookup(
+                    identity, args.get("user_id", ""), found=not result.startswith("Error")
+                )
+                identity, identity_events = evaluate_identity(
+                    identity,
+                    update_facts(state.get("facts") or empty_facts(), name, args, result),
+                    customer_texts(state["messages"]),
+                )
+                events += identity_events
+                extra["identity"] = identity
+            shown, withheld = withhold_result(name, args, result, identity)
+            if withheld is not None:
+                events.append(withheld)
         if keys:
             if result.startswith("Error"):
                 idempotency.release(keys)  # nothing happened: the call may be retried
@@ -189,7 +282,7 @@ def make_tools_node(
             if payout and ledger is not None:
                 thread = config.get("configurable", {}).get("thread_id", "")
                 ledger.record(str(thread), name, payout, dt.date.today())
-        return {**answer(result, events), "facts": delta}
+        return {**answer(shown, events), "facts": delta}
 
     return tools
 

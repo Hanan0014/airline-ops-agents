@@ -16,6 +16,8 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.graph.message import add_messages
 
 from airline_agents.guardrails.facts import merge_facts
+from airline_agents.guardrails.fraud import union_signals
+from airline_agents.guardrails.identity import too_many_attempts_event, verification_failed
 from airline_agents.guardrails.input_checks import max_risk
 from airline_agents.guardrails.limits import LoopLimits
 from airline_agents.observability.tracing import record_guardrail_event
@@ -24,6 +26,9 @@ from airline_agents.tools.registry import ToolSpec, openai_schema
 TRANSFER_TOOL = "transfer_to_human_agents"
 LIMIT_SUMMARY = (
     "Automatic transfer: the agent reached its step/tool-call limit before resolving the issue."
+)
+IDENTITY_SUMMARY = (
+    "Automatic transfer: the customer's identity could not be verified after several attempts."
 )
 HANDED_OFF_TEXT = "I've transferred you to a human agent, who will continue helping you."
 EMPTY_REPLY_TEXT = "Sorry, could you say that again?"
@@ -54,6 +59,8 @@ class AgentState(TypedDict, total=False):
     guardrail_log: Annotated[list[dict[str, str]], operator.add]  # every guardrail decision
     facts: Annotated[dict[str, Any], merge_facts]  # looked-up data the guardrails trust (P-01)
     input_risk: Annotated[str, max_risk]  # highest input-check risk so far (T-207)
+    identity: dict[str, Any]  # verification state, see guardrails/identity (T-209)
+    fraud_signals: Annotated[list[str], union_signals]  # see guardrails/fraud (T-209)
     steps_this_turn: int
     tool_calls_total: int
     handed_off: bool
@@ -80,6 +87,16 @@ def make_specialist_node(
     def specialist(state: dict[str, Any], config: RunnableConfig) -> dict[str, Any]:
         if state.get("handed_off"):
             return {"messages": [AIMessage(content=HANDED_OFF_TEXT, name=name)]}
+
+        if verification_failed(state.get("identity")):  # ID-03: stop and hand over
+            transfer = {"name": TRANSFER_TOOL, "args": {"summary": IDENTITY_SUMMARY}, "id": "id03"}
+            event = too_many_attempts_event()
+            record_guardrail_event(config, event)
+            return {
+                "messages": [AIMessage(content="", tool_calls=[transfer], name=name)],
+                "handed_off": True,
+                "guardrail_log": [event],
+            }
 
         steps = state.get("steps_this_turn", 0)
         calls = state.get("tool_calls_total", 0)

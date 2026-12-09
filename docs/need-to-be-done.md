@@ -25,6 +25,7 @@ One trial needs ~14 agent LLM calls, so ~35 trials/day. One experiment is 30 tas
 | T-201 | Routing accuracy on the 65-example dev set | code done, not measured (65 LLM calls) |
 | T-202 | Multi-agent run + comparison table vs baseline (Experiment 2) | code done, 2-task smoke only |
 | T-204 | Guarded system run (Experiment 3, `airline_ops_guarded`) | code done, never run on τ² |
+| T-209 | τ² regression: 5 train tasks with the guarded agent before/after identity checks — score must not drop | code-level replay done (all 30 train customers verify; no expected action blocked by ID/PAY rules); the LLM run is not |
 | T-404 | Final test-split run | later phase, same constraint |
 
 **Options:**
@@ -48,6 +49,8 @@ uv run python evals/run_eval.py --agent airline_ops --split train --trials 5 --o
 uv run python evals/compare.py baseline multiagent-booking           # T-202 table
 uv run python evals/run_eval.py --agent airline_ops_guarded --split train --trials 5 --out guarded
 uv run python scripts/failure_report.py baseline                     # T-106
+# T-209 regression: same 5 train tasks, guarded agent at the commit before T-209 and after it
+uv run python evals/run_eval.py --agent airline_ops_guarded --split train --task-ids 0 3 7 14 23 --trials 2 --out guarded-identity
 ```
 To start the baseline fresh on a new model, use a new `--out` name (e.g. `baseline-local`), or
 delete `~/tau2-bench/data/simulations/baseline` first (the 22 Gemini trials are in there).

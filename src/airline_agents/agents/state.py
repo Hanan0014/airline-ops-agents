@@ -24,5 +24,4 @@ class Handoff(TypedDict):
 class SharedState(AgentState, total=False):
     active_agent: str  # "coordinator" until routed, then the specialist (or "human")
     handoff_history: Annotated[list[Handoff], operator.add]
-    verified_user_id: str | None  # set by identity checks (T-209)
     reservations_in_focus: list[str]  # reservation ids the conversation is about

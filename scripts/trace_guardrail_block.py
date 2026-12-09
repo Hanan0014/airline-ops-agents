@@ -93,7 +93,10 @@ def main() -> int:
         audit=audit,
     )
     customer = ScriptedCustomer(
-        [f"Please move my reservation {RESERVATION} to the next day.", "###STOP###"]
+        [
+            f"I'm Harper Lopez, harper_lopez_1489. Please move {RESERVATION} to the next day.",
+            "###STOP###",
+        ]
     )
     Orchestrator(
         domain="airline",

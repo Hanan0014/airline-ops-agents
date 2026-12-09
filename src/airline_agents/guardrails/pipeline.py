@@ -1,11 +1,13 @@
 """The write-guardrail pipeline run by the tools node (docs/architecture.md §4).
 
-    permission (T-203, already checked) → lookup-before-write + policy engine (P-01, P-1x..P-4x,
+    permission (T-203) and identity/ownership (ID-0x, T-209) — checked by the tools node for every
+    tool → payment rules (PAY-02/04/05) → lookup-before-write + policy engine (P-01, P-1x..P-4x,
     risk-tier default) → money limits (LIM-01..03) → input-check flag (INPUT-01, T-207)
-    → confirmation gate (P-02)
+    → fraud signals (FRAUD-01/02) → confirmation gate (P-02)
 
 The first BLOCK wins; otherwise the strictest outcome stands (ALLOW or NEEDS_APPROVAL; two
-approval reasons are merged into one request). Identity, payment and fraud checks join in T-209.
+approval reasons are merged into one request). Payment and fraud rules run when the caller
+passes the conversation's `identity` (guarded graphs always do).
 """
 
 from __future__ import annotations
@@ -18,7 +20,9 @@ from langchain_core.messages import BaseMessage, HumanMessage
 from airline_agents.guardrails.confirmation import confirmation_gate
 from airline_agents.guardrails.decision import Decision
 from airline_agents.guardrails.facts import Facts, empty_facts
+from airline_agents.guardrails.fraud import check_fraud
 from airline_agents.guardrails.limits import MoneyLedger, MoneyLimits, check_money
+from airline_agents.guardrails.payments import check_payment
 from airline_agents.guardrails.policy_engine import Action, Context, check
 
 # Approval request -> {"approved": bool, "reviewer": str, "reason": str}
@@ -51,9 +55,16 @@ def check_write(
     money_limits: MoneyLimits | None = None,
     ledger: MoneyLedger | None = None,
     input_risk: str | None = None,
+    identity: dict[str, Any] | None = None,
+    signals: list[str] | None = None,
 ) -> Decision:
     facts = facts or empty_facts()
     action = Action(tool, args)
+    signals = signals or []
+    if identity is not None:
+        paid = check_payment(action, facts, identity.get("verified_user_id"), signals)
+        if paid.blocked:
+            return paid
     said = [
         m.content for m in messages if isinstance(m, HumanMessage) and isinstance(m.content, str)
     ]
@@ -75,6 +86,10 @@ def check_write(
                 "every write.",
             ),
         )
+    if identity is not None:
+        decision = combine(decision, check_fraud(signals))
+        if decision.blocked:
+            return decision
     confirmed = confirmation_gate(action, messages, facts)
     return confirmed if confirmed.blocked else decision
 

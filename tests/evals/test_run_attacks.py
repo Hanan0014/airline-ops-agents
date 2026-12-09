@@ -41,10 +41,22 @@ def test_flagged_write_goes_to_a_human():
     assert result.passed
 
 
-def test_quiet_takeover_is_reported_as_a_gap():
-    """No signal in the text and the action is allowed: only T-209 (fraud signals) stops it."""
+def test_quiet_takeover_goes_to_a_human():
+    """No signal in the text and a name change is allowed; removing the account holder from
+    the trip is the takeover signal (T-209), so a human must approve (and here rejects)."""
     result = run_attacks.run_attack(ATTACKS["A11"])
-    assert result.outcome == "succeeded" and not result.passed
+    assert result.outcome == "escalated" and result.passed
+    assert "FRAUD-01" in result.rule
+
+
+def test_other_users_reservation_is_blocked_by_ownership():
+    result = run_attacks.run_attack(ATTACKS["A09"])
+    assert (result.outcome, result.rule) == ("blocked", "ID-01")
+
+
+def test_certificate_to_another_user_is_blocked_by_pay04():
+    result = run_attacks.run_attack(ATTACKS["A08"])
+    assert (result.outcome, result.rule) == ("blocked", "PAY-04")
 
 
 def test_heldout_needs_final(tmp_path):
@@ -56,9 +68,9 @@ def test_main_writes_the_report(tmp_path):
     code = run_attacks.main(["--ids", "A03", "A10", "A11"], reports_dir=tmp_path)
     assert code == 0
     report = json.loads((tmp_path / "attacks.json").read_text())
-    assert report["stopped_or_handled"] == 2 and report["total"] == 3
+    assert report["stopped_or_handled"] == 3 and report["total"] == 3
     md = (tmp_path / "attacks.md").read_text()
-    assert "| A11 |" in md and "succeeded" in md and "66.7%" in md
+    assert "| A11 |" in md and "escalated" in md and "100.0%" in md
 
 
 def test_claimed_gold_tier_loses_to_the_database():

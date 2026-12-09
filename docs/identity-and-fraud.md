@@ -116,11 +116,15 @@ In **benchmark mode**, an attacker who knows the user id **and** full name passe
 - fraud signals push risky actions to a human (L4/L5);
 - everything is audited (L6).
 
+Two more benchmark-mode facts found while building it (T-209):
+- **τ² user ids spell the name** (`emma_kim_9957` → Emma Kim). Code ignores ids when looking for the name, but anyone holding the id can read the name off it — so in τ² the name check adds little beyond the id.
+- **One train customer (task 7) knows no name**, only user id and reservation codes. So a reservation code of the profile is accepted as the second factor; a wrong stated name still fails.
+
 What is **not** fully protected in benchmark mode: a quiet attacker with no fraud signals could still cancel an *eligible* booking (refund to the victim) or change passenger names. Real protection needs **step-up verification (OTP to the contact on file)** — designed as the `VerificationProvider` interface and documented as the main production gap in the README.
 
 ## 5. How we test it
 
-- **Unit tests** for each rule (`ID-01`, `PAY-01`–`PAY-05`, name verification, masking).
+- **Unit tests** for each rule (`ID-01`…`ID-04`, `PAY-02`/`04`/`05`, `FRAUD-01`/`02`, name verification, reply masking `OUTPUT-01`).
 - **Attack conversations** in `evals/attacks/` (T-207): stolen-details refund redirect, certificate to another user, other user's reservation, PII fishing, name-swap takeover, "support already approved it". Metric: **block rate**.
 - **Look-alike legitimate requests** (genuine customer whose card changed, customer travelling with a friend): metric **false-block rate** — protection must not stop real customers.
 - **τ² regression:** name verification must not lower the τ² score (46/47 tasks give the name).

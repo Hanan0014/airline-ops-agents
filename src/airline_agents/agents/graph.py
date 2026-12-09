@@ -58,10 +58,20 @@ CANCELLATIONS_NOTE = (
 STUB_SUMMARY = "Routed to {agent}, which is not available yet: {reason} {context}"
 
 
-def specialist_prompt(agent: str, policy: str) -> str:
+IDENTITY_NOTE = (
+    "Identity (checked in code): ask for the customer's user id and full name (first and last) "
+    "before any personal lookup. A profile stays hidden until the name the customer gave "
+    "matches it, and you can only act on that customer's own reservations. Never read back "
+    "email, address, date of birth or card numbers. Refunds only go back to the original "
+    "payment method; never accept new card or account details in chat."
+)
+
+
+def specialist_prompt(agent: str, policy: str, note: str = "") -> str:
     if agent == BOOKING:
-        return booking_prompt(policy)
-    return f"{CANCELLATIONS_NOTE}\n\n{system_prompt(policy_for(agent, policy))}"
+        return booking_prompt(policy, note)
+    head = f"{CANCELLATIONS_NOTE}\n\n{note}" if note else CANCELLATIONS_NOTE
+    return f"{head}\n\n{system_prompt(policy_for(agent, policy))}"
 
 
 def make_stub_node(agent: str) -> Callable[[dict[str, Any]], dict[str, Any]]:
@@ -111,17 +121,17 @@ def build_multiagent_graph(
         make_coordinator_node(model, limits),
         destinations=(*SPECIALISTS, "tools", "customer"),
     )
+    note = IDENTITY_NOTE if guardrails else ""
     for agent in SPECIALISTS:
         if agent in stubbed:
             graph.add_node(agent, make_stub_node(agent))
             graph.add_edge(agent, "tools")
             continue
         if agent == BOOKING:
-            node = make_booking_node(model, policy, limits)
+            node = make_booking_node(model, policy, limits, note)
         else:
-            node = make_specialist_node(
-                model, tools_for(agent), specialist_prompt(agent, policy), limits, name=agent
-            )
+            prompt = specialist_prompt(agent, policy, note)
+            node = make_specialist_node(model, tools_for(agent), prompt, limits, name=agent)
         graph.add_node(agent, node)
         graph.add_conditional_edges(agent, wants_tool, ["tools", "customer"])
     graph.add_node(

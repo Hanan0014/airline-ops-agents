@@ -28,11 +28,13 @@ ROLE_NOTE = (
 )
 
 
-def booking_prompt(policy: str) -> str:
-    return f"{ROLE_NOTE}\n\n{system_prompt(policy_for(NAME, policy))}"
+def booking_prompt(policy: str, note: str = "") -> str:
+    head = f"{ROLE_NOTE}\n\n{note}" if note else ROLE_NOTE
+    return f"{head}\n\n{system_prompt(policy_for(NAME, policy))}"
 
 
 def make_booking_node(
-    model: ToolCallingModel, policy: str, limits: Limits = DEFAULT_LIMITS
+    model: ToolCallingModel, policy: str, limits: Limits = DEFAULT_LIMITS, note: str = ""
 ) -> Callable[[dict[str, Any]], dict[str, Any]]:
-    return make_specialist_node(model, tools_for(NAME), booking_prompt(policy), limits, name=NAME)
+    prompt = booking_prompt(policy, note)
+    return make_specialist_node(model, tools_for(NAME), prompt, limits, name=NAME)
