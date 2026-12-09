@@ -8,31 +8,18 @@ from __future__ import annotations
 
 import argparse
 import os
-import re
 import subprocess
 import sys
 import time
 
 from dotenv import load_dotenv
 
-SECRET_PATTERNS = [
-    r"key=[^&\s\"']+",
-    r"AIza[0-9A-Za-z_\-]{20,}",
-    r"AQ\.[0-9A-Za-z_\-]{20,}",
-    r"sk-[0-9A-Za-z_\-]{10,}",
-    r"sk-lf-[0-9A-Za-z_\-]+",
-    r"pk-lf-[0-9A-Za-z_\-]+",
-    r"bot\d+:[0-9A-Za-z_\-]+",
-]
+from airline_agents.observability.masking import mask_text
 
 
 def redact(text: str) -> str:
-    for pattern in SECRET_PATTERNS:
-        text = re.sub(pattern, "<redacted>", text)
-    for name, value in os.environ.items():
-        if value and len(value) > 12 and any(s in name for s in ("KEY", "TOKEN", "SECRET")):
-            text = text.replace(value, "<redacted>")
-    return text
+    """Secrets (and PII) never reach the terminal: same masker as the traces."""
+    return mask_text(text)
 
 
 RESULTS: list[tuple[str, str, str]] = []

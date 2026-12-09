@@ -1,3 +1,4 @@
+import os
 import sys
 from pathlib import Path
 
@@ -67,11 +68,18 @@ def test_tau2_runs_in_process_with_our_agents_registered(monkeypatch, capsys):
     def fake_main():
         seen["argv"] = list(sys.argv)
         seen["registered"] = registry.get_agent_factory("airline_ops_baseline") is not None
+        seen["run"] = os.environ.get("AIRLINE_OPS_RUN")
+        seen["seed"] = os.environ.get("AIRLINE_OPS_RUN_SEED")
 
     monkeypatch.setattr(tau2.cli, "main", fake_main)
-    monkeypatch.setattr(sys, "argv", ["run_tau2.py", "--agent", "airline_ops_baseline"])
+    monkeypatch.setattr(
+        sys, "argv", ["run_tau2.py", "--agent", "airline_ops_baseline", "--save-to", "my-run"]
+    )
+    monkeypatch.delenv("AIRLINE_OPS_RUN", raising=False)
+    monkeypatch.delenv("AIRLINE_OPS_RUN_SEED", raising=False)
     assert run_tau2.main() == 0
     assert seen["registered"]
+    assert (seen["run"], seen["seed"]) == ("my-run", "42")  # for trace session + trial number
     assert seen["argv"][:2] == ["tau2", "run"]
     assert seen["argv"][seen["argv"].index("--agent") + 1] == "airline_ops_baseline"
 

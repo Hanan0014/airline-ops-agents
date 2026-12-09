@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -110,9 +111,14 @@ def run_tau2_in_process(cmd: list[str]) -> int:
     """
     import tau2.cli
 
-    from airline_agents.runtime.tau2_agent import register
+    from airline_agents.observability.tracing import get_tracer
+    from airline_agents.runtime.tau2_agent import RUN_NAME_ENV, RUN_SEED_ENV, register
 
     register()
+    # Our agents tag traces with the run name (Langfuse session) and recover the trial number
+    # from τ²'s per-trial seed, which τ² derives from the run seed.
+    os.environ[RUN_NAME_ENV] = _flag_value(cmd, "--save-to") or ""
+    os.environ[RUN_SEED_ENV] = _flag_value(cmd, "--seed") or ""
     saved_argv = sys.argv
     sys.argv = cmd
     try:
@@ -121,7 +127,12 @@ def run_tau2_in_process(cmd: list[str]) -> int:
         return exc.code if isinstance(exc.code, int) else (0 if exc.code is None else 1)
     finally:
         sys.argv = saved_argv
+        get_tracer().flush()
     return 0
+
+
+def _flag_value(cmd: list[str], flag: str) -> str | None:
+    return cmd[cmd.index(flag) + 1] if flag in cmd and cmd.index(flag) + 1 < len(cmd) else None
 
 
 def load_split(name: str) -> list[str]:

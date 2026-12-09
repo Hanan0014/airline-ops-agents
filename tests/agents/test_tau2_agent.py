@@ -146,3 +146,51 @@ def test_cloud_model_config_from_tau2():
     assert model_config_from_tau2("gemini/gemini-3.5-flash-lite", {"temperature": 0}) == (
         ModelConfig(model="gemini/gemini-3.5-flash-lite", temperature=0.0)
     )
+
+
+# ---------------------------------------------------------------- tracing
+
+
+def test_conversation_is_traced_with_task_and_trial():
+    import random
+
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
+    from airline_agents.observability.tracing import TraceInfo, Tracer, make_client
+
+    exporter = InMemorySpanExporter()
+    client = make_client(
+        public_key="pk-lf-test-agent",
+        secret_key="sk-lf-test-agent",
+        base_url="http://127.0.0.1:9",
+        span_exporter=exporter,
+    )
+    tracer = Tracer(client, public_key="pk-lf-test-agent")
+    env = get_environment()
+    task = get_tasks("train")[0]
+    agent = Tau2GraphAgent(
+        tools=env.get_tools(),
+        domain_policy=env.get_policy(),
+        model=ScriptedModel([AIMessage(content="Hello!")]),
+        tracer=tracer,
+        trace_info=TraceInfo(agent=BASELINE_AGENT_NAME, model="fake", task_id=task.id, run="r1"),
+        run_seed=42,
+    )
+    rng = random.Random(42)  # τ² derives per-trial seeds from the run seed like this
+    second_trial_seed = [rng.randint(0, 1000000) for _ in range(2)][1]
+    Orchestrator(
+        domain="airline",
+        agent=agent,
+        user=ScriptedCustomer(["hi", STOP]),
+        environment=env,
+        task=task,
+        max_steps=10,
+        seed=second_trial_seed,
+    ).run()
+
+    spans = exporter.get_finished_spans()
+    assert spans
+    assert {f"{s.context.trace_id:032x}" for s in spans} == {next(iter(agent.trace_ids))}
+    tags = set(spans[0].attributes["langfuse.trace.tags"])
+    assert {f"task:{task.id}", "trial:1"} <= tags
+    assert spans[0].attributes["session.id"] == "r1"

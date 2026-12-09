@@ -17,6 +17,7 @@ from collections.abc import Callable
 from typing import Any
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import START, StateGraph
 from langgraph.types import interrupt
@@ -29,6 +30,7 @@ from airline_agents.agents.specialist import (
     ToolCallingModel,
     make_specialist_node,
 )
+from airline_agents.observability.tracing import record_tool_call
 from airline_agents.tools.backend import AirlineBackend, call_tool
 from airline_agents.tools.errors import ToolError
 from airline_agents.tools.registry import TOOLS
@@ -80,7 +82,7 @@ def build_baseline_graph(
         text = interrupt({"kind": "reply", "text": said.content})
         return {"messages": [HumanMessage(content=text)], "steps_this_turn": 0}
 
-    def tools(state: AgentState) -> dict[str, Any]:
+    def tools(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
         call = state["messages"][-1].tool_calls[0]
         if run_tool is not None:
             result = run_tool(call["name"], call["args"])
@@ -88,6 +90,7 @@ def build_baseline_graph(
             result = interrupt(
                 {"kind": "tool_call", "id": call["id"], "name": call["name"], "args": call["args"]}
             )
+        record_tool_call(config, call["name"], call["args"], result)
         return {"messages": [ToolMessage(content=result, tool_call_id=call["id"])]}
 
     def after_specialist(state: AgentState) -> str:

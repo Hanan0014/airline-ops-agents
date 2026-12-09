@@ -1,0 +1,212 @@
+"""Langfuse tracing for agent conversations (plan §8).
+
+One Langfuse **trace per conversation**; every graph invoke (one customer turn) is a `turn`
+span under it, and LangGraph/LangChain callbacks add the nodes, LLM generations and tool calls:
+
+    trace  "airline_ops_baseline · task 7 · trial 1"   session = run name, tags task:/trial:/...
+      turn → specialist → generation (model, tokens, cost)
+           → tools      → tool "cancel_reservation" (input, output, risk tier, ERROR if failed)
+
+Tracing is optional: without LANGFUSE_PUBLIC_KEY/SECRET_KEY (or with
+LANGFUSE_TRACING_ENABLED=false) everything here is a no-op, so tests and CI need no Langfuse.
+All exported data passes through `masking` twice: field-aware on inputs/outputs/metadata, then
+as text over every span attribute (catches API keys inside error messages).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import random
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
+from typing import Any
+
+from dotenv import load_dotenv
+from langchain_core.runnables import RunnableConfig
+from langchain_core.runnables.config import get_callback_manager_for_config
+from langfuse import Langfuse, propagate_attributes
+from langfuse.langchain import CallbackHandler
+from langfuse.types import MaskOtelSpansParams, MaskOtelSpansResult, OtelSpanPatch
+
+from airline_agents.observability.masking import mask_data, mask_text
+from airline_agents.tools.registry import TOOLS
+
+# ---------------------------------------------------------------- masking hooks
+
+
+def _mask(*, data: Any, **_: Any) -> Any:
+    return mask_data(data)
+
+
+def _mask_spans(*, params: MaskOtelSpansParams) -> MaskOtelSpansResult | None:
+    """Export-stage safety net: mask every string attribute of every span as plain text."""
+    patches = {}
+    for identifier, span in params.spans.items():
+        updates = {}
+        for key, value in span.attributes.items():
+            if isinstance(value, str):
+                masked = mask_text(value)
+                if masked != value:
+                    updates[key] = masked
+            elif isinstance(value, tuple) and all(isinstance(v, str) for v in value):
+                masked_items = tuple(mask_text(v) for v in value)
+                if masked_items != value:
+                    updates[key] = masked_items
+        if updates:
+            patches[identifier] = OtelSpanPatch(set_attributes=updates)
+    return MaskOtelSpansResult(span_patches=patches)
+
+
+def make_client(**kwargs: Any) -> Langfuse:
+    """A Langfuse client with our masking installed (kwargs go to `Langfuse(...)`)."""
+    return Langfuse(mask=_mask, mask_otel_spans=_mask_spans, **kwargs)
+
+
+# ---------------------------------------------------------------- what a trace is tagged with
+
+
+@dataclass(frozen=True)
+class TraceInfo:
+    agent: str
+    model: str
+    task_id: str | None = None
+    trial: int | None = None
+    seed: int | None = None
+    run: str | None = None  # τ² --save-to name; becomes the Langfuse session
+
+    def name(self) -> str:
+        parts = [self.agent]
+        if self.task_id is not None:
+            parts.append(f"task {self.task_id}")
+        if self.trial is not None:
+            parts.append(f"trial {self.trial}")
+        return " · ".join(parts)
+
+    def tags(self) -> list[str]:
+        tags = [f"agent:{self.agent}", f"model:{self.model}"]
+        if self.task_id is not None:
+            tags.append(f"task:{self.task_id}")
+        if self.trial is not None:
+            tags.append(f"trial:{self.trial}")
+        return tags
+
+    def metadata(self) -> dict[str, str]:
+        fields = {
+            "agent": self.agent,
+            "model": self.model,
+            "task_id": self.task_id,
+            "trial": self.trial,
+            "seed": self.seed,
+            "run": self.run,
+        }
+        return {key: str(value) for key, value in fields.items() if value is not None}
+
+
+def trial_for_seed(run_seed: int, seed: int, max_trials: int = 100) -> int | None:
+    """τ² gives agents only the per-trial seed; recover the trial index the way τ² made it."""
+    rng = random.Random(run_seed)
+    for trial in range(max_trials):
+        if rng.randint(0, 1000000) == seed:
+            return trial
+    return None
+
+
+# ---------------------------------------------------------------- tracer & conversation
+
+
+class ConversationTrace:
+    def __init__(self, client: Langfuse | None, public_key: str | None, info: TraceInfo) -> None:
+        self.info = info
+        self._client = client
+        self._public_key = public_key
+        self.trace_id = client.create_trace_id() if client else None
+
+    @contextmanager
+    def turn(self) -> Iterator[dict[str, Any]]:
+        """Context for one graph invoke; yields config entries to merge into the invoke config."""
+        if self._client is None:
+            yield {}
+            return
+        handler = CallbackHandler(
+            public_key=self._public_key, trace_context={"trace_id": self.trace_id}
+        )
+        with propagate_attributes(
+            session_id=self.info.run,
+            tags=self.info.tags(),
+            metadata=self.info.metadata(),
+            trace_name=self.info.name(),
+        ):
+            yield {"callbacks": [handler], "run_name": "turn"}
+
+
+class Tracer:
+    def __init__(self, client: Langfuse | None, public_key: str | None = None) -> None:
+        self._client = client
+        self._public_key = public_key
+
+    @classmethod
+    def from_env(cls, env_file: str | None = ".env") -> Tracer:
+        if env_file:
+            load_dotenv(env_file, override=False)
+        public_key = os.getenv("LANGFUSE_PUBLIC_KEY", "").strip()
+        secret_key = os.getenv("LANGFUSE_SECRET_KEY", "").strip()
+        enabled = os.getenv("LANGFUSE_TRACING_ENABLED", "true").strip().lower() != "false"
+        if not (public_key and secret_key and enabled):
+            return cls(None)
+        return cls(make_client(public_key=public_key, secret_key=secret_key), public_key)
+
+    @property
+    def enabled(self) -> bool:
+        return self._client is not None
+
+    @property
+    def client(self) -> Langfuse | None:
+        return self._client
+
+    def conversation(self, info: TraceInfo) -> ConversationTrace:
+        return ConversationTrace(self._client, self._public_key, info)
+
+    def flush(self) -> None:
+        if self._client is not None:
+            self._client.flush()
+
+
+_tracer: Tracer | None = None
+
+
+def get_tracer() -> Tracer:
+    """Process-wide tracer from .env (one Langfuse client per process)."""
+    global _tracer
+    if _tracer is None:
+        _tracer = Tracer.from_env()
+    return _tracer
+
+
+# ---------------------------------------------------------------- tool spans
+
+
+class ToolCallFailed(Exception):
+    """Marks a tool span as ERROR; the agent still receives the error text as the tool result."""
+
+
+def record_tool_call(config: RunnableConfig, name: str, args: dict[str, Any], result: str) -> None:
+    """Emit a `tool` span (input, output, risk tier) under the current graph node.
+
+    Pure LangChain callbacks: with no tracer attached this does nothing.
+    """
+    manager = get_callback_manager_for_config(config).copy()
+    spec = TOOLS.get(name)
+    manager.add_metadata(
+        {
+            "risk_tier": spec.risk_tier.value if spec else "unknown",
+            "irreversible": bool(spec and spec.irreversible),
+        },
+        inherit=False,
+    )
+    run = manager.on_tool_start({"name": name}, json.dumps(args), inputs=args, name=name)
+    if result.startswith("Error:"):
+        run.on_tool_error(ToolCallFailed(result))
+    else:
+        run.on_tool_end(result)

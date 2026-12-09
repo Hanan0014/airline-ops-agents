@@ -43,7 +43,7 @@ Size: **S** ≈ ½ day · **M** ≈ 1 day · **L** ≈ 2 days. See `plan.md` for
 - [x] **T-103 · Single ReAct agent baseline (L)**
   One LangGraph ReAct agent with all tools, max-step limit, wrapped as a τ² `HalfDuplexAgent` (graph pauses → one message per turn), registered in-process as `airline_ops_baseline`.
   *Done when:* `scripts/run_tau2.py --agent airline_ops_baseline ...` completes on train tasks; wrapper tested with a fake orchestrator.
-- [ ] **T-104 · Langfuse tracing (M)**
+- [x] **T-104 · Langfuse tracing (M)**
   Trace every LLM call, tool call and step; tag task id, trial, model, tokens, cost, latency.
   *Done when:* you can open one failed run in Langfuse and see exactly which step went wrong.
 - [ ] **T-105 · Eval runner v1 (M)**
