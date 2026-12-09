@@ -13,16 +13,14 @@ In τ² evals the orchestrator executes tools, so `run_tool` is left out (docs/a
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
 from typing import Any
 
-from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
-from langchain_core.runnables import RunnableConfig
+from langchain_core.messages import AIMessage
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import START, StateGraph
-from langgraph.types import interrupt
 from pydantic_core import to_jsonable_python
 
+from airline_agents.agents.nodes import ToolRunner, customer_node, make_tools_node, wants_tool
 from airline_agents.agents.specialist import (
     DEFAULT_LIMITS,
     AgentState,
@@ -30,12 +28,9 @@ from airline_agents.agents.specialist import (
     ToolCallingModel,
     make_specialist_node,
 )
-from airline_agents.observability.tracing import record_tool_call
 from airline_agents.tools.backend import AirlineBackend, call_tool
 from airline_agents.tools.errors import ToolError
 from airline_agents.tools.registry import TOOLS
-
-ToolRunner = Callable[[str, dict[str, Any]], str]
 
 AGENT_INSTRUCTIONS = """\
 You are a customer service agent for an airline. Help the customer by following the policy
@@ -77,32 +72,13 @@ def build_baseline_graph(
 ):
     specialist = make_specialist_node(model, list(TOOLS.values()), system_prompt(policy), limits)
 
-    def customer(state: AgentState) -> dict[str, Any]:
-        said = state["messages"][-1]
-        text = interrupt({"kind": "reply", "text": said.content})
-        return {"messages": [HumanMessage(content=text)], "steps_this_turn": 0}
-
-    def tools(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
-        call = state["messages"][-1].tool_calls[0]
-        if run_tool is not None:
-            result = run_tool(call["name"], call["args"])
-        else:
-            result = interrupt(
-                {"kind": "tool_call", "id": call["id"], "name": call["name"], "args": call["args"]}
-            )
-        record_tool_call(config, call["name"], call["args"], result)
-        return {"messages": [ToolMessage(content=result, tool_call_id=call["id"])]}
-
-    def after_specialist(state: AgentState) -> str:
-        return "tools" if state["messages"][-1].tool_calls else "customer"
-
     graph = StateGraph(AgentState)
-    graph.add_node("customer", customer)
+    graph.add_node("customer", customer_node)
     graph.add_node("specialist", specialist)
-    graph.add_node("tools", tools)
+    graph.add_node("tools", make_tools_node(run_tool))
     graph.add_edge(START, "customer")
     graph.add_edge("customer", "specialist")
-    graph.add_conditional_edges("specialist", after_specialist, ["tools", "customer"])
+    graph.add_conditional_edges("specialist", wants_tool, ["tools", "customer"])
     graph.add_edge("tools", "specialist")
     return graph.compile(checkpointer=checkpointer)
 

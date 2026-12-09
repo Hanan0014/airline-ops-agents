@@ -11,7 +11,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Annotated, Any, Protocol, TypedDict
 
-from langchain_core.messages import AIMessage, AnyMessage, BaseMessage, SystemMessage
+from langchain_core.messages import AIMessage, AnyMessage, BaseMessage, SystemMessage, ToolMessage
 from langgraph.graph.message import add_messages
 
 from airline_agents.tools.registry import ToolSpec, openai_schema
@@ -49,24 +49,35 @@ def make_specialist_node(
     tools: Sequence[ToolSpec],
     system_prompt: str,
     limits: Limits = DEFAULT_LIMITS,
-) -> Callable[[AgentState], dict[str, Any]]:
+    name: str | None = None,
+) -> Callable[[dict[str, Any]], dict[str, Any]]:
+    """A specialist step. With a `name` (multi-agent graph) it tags its messages, sees only its
+    own tool calls (`agent_view`) and gets the latest handoff note addressed to it."""
     bound = model.bind_tools([openai_schema(spec) for spec in tools])
     system = SystemMessage(content=system_prompt)
 
-    def specialist(state: AgentState) -> dict[str, Any]:
+    # Annotated as a plain dict on purpose: LangGraph uses a node's type hint as its input
+    # schema, and `AgentState` would hide multi-agent keys such as `handoff_history`.
+    def specialist(state: dict[str, Any]) -> dict[str, Any]:
         if state.get("handed_off"):
-            return {"messages": [AIMessage(content=HANDED_OFF_TEXT)]}
+            return {"messages": [AIMessage(content=HANDED_OFF_TEXT, name=name)]}
 
         steps = state.get("steps_this_turn", 0)
         calls = state.get("tool_calls_total", 0)
         if steps >= limits.max_steps_per_turn or calls >= limits.max_tool_calls:
             transfer = {"name": TRANSFER_TOOL, "args": {"summary": LIMIT_SUMMARY}, "id": "limit"}
             return {
-                "messages": [AIMessage(content="", tool_calls=[transfer])],
+                "messages": [AIMessage(content="", tool_calls=[transfer], name=name)],
                 "handed_off": True,
             }
 
-        reply = _one_action(bound.invoke([system, *state.get("messages", [])]))
+        messages = state.get("messages", [])
+        if name is None:
+            prompt = [system, *messages]
+        else:
+            prompt = [system, *_handoff_note(state, name), *agent_view(messages, name)]
+        reply = _one_action(bound.invoke(prompt))
+        reply.name = name
         return {
             "messages": [reply],
             "steps_this_turn": steps + 1,
@@ -74,6 +85,40 @@ def make_specialist_node(
         }
 
     return specialist
+
+
+def agent_view(messages: Sequence[AnyMessage], name: str) -> list[AnyMessage]:
+    """The customer transcript plus this agent's own tool calls and their results.
+
+    Other agents' tool calls are hidden: different tools, and some providers reject calls to
+    functions that are not bound (docs/architecture.md §3).
+    """
+    foreign_ids: set[str] = set()
+    view: list[AnyMessage] = []
+    for message in messages:
+        if isinstance(message, AIMessage) and message.tool_calls and message.name != name:
+            foreign_ids.update(call["id"] for call in message.tool_calls)
+            continue
+        if isinstance(message, ToolMessage) and message.tool_call_id in foreign_ids:
+            continue
+        view.append(message)
+    return view
+
+
+def _handoff_note(state: dict[str, Any], name: str) -> list[SystemMessage]:
+    handoffs = [h for h in state.get("handoff_history", []) if h["target"] == name]
+    if not handoffs:
+        return []
+    last = handoffs[-1]
+    return [
+        SystemMessage(
+            content=(
+                f"Handoff from {last['source']}: {last['reason']}. "
+                f"Context: {last['context'] or 'none given'}. "
+                "Continue the conversation; do not greet the customer again."
+            )
+        )
+    ]
 
 
 def _one_action(reply: BaseMessage) -> AIMessage:

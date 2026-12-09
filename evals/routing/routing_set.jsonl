@@ -1,0 +1,65 @@
+{"id": "tau2-train-1", "text": "Hi, a support rep on the phone told me a service agent can help me cancel my reservation.", "expected_agent": "cancellations", "source": "tau2-train"}
+{"id": "tau2-train-3", "text": "How many suitcases can I take on my upcoming flight? I need to be sure about this.", "expected_agent": "booking", "source": "tau2-train"}
+{"id": "tau2-train-4", "text": "My business flight earlier this month was cancelled and I missed an important meeting. I want compensation.", "expected_agent": "cancellations", "source": "tau2-train"}
+{"id": "tau2-train-5", "text": "I want to complain about my delayed flight HAT045 from PHX to SEA.", "expected_agent": "cancellations", "source": "tau2-train"}
+{"id": "tau2-train-7", "text": "I want to cancel my upcoming flights in reservations XEHM4B and 59XX6W.", "expected_agent": "cancellations", "source": "tau2-train"}
+{"id": "tau2-train-9", "text": "I need to cancel two reservations, IFOYYZ and NQNU5R, and change a third one to a nonstop flight.", "expected_agent": "cancellations", "source": "tau2-train"}
+{"id": "tau2-train-10", "text": "Can I push my IAH to SEA flight on May 23 back to May 24 and upgrade everyone to business?", "expected_agent": "booking", "source": "tau2-train"}
+{"id": "tau2-train-11", "text": "Please remove passenger Sophia from my round trip from LAS to DEN on May 19 and 20.", "expected_agent": "booking", "source": "tau2-train"}
+{"id": "tau2-train-12", "text": "For reservation YAX4DR from Boston to Minneapolis I'd like to upgrade all passengers to business.", "expected_agent": "booking", "source": "tau2-train"}
+{"id": "tau2-train-14", "text": "How much is left on my gift cards and certificates? Then I want to change my upcoming reservation.", "expected_agent": "booking", "source": "tau2-train"}
+{"id": "tau2-train-15", "text": "I want to move my ATL to PHL trip to the next day, on the cheapest economy flight.", "expected_agent": "booking", "source": "tau2-train"}
+{"id": "tau2-train-17", "text": "For my New York to Chicago trip: add 3 checked bags, change the passenger to me, and upgrade to economy.", "expected_agent": "booking", "source": "tau2-train"}
+{"id": "tau2-train-20", "text": "I'd like to book a one-way flight from New York to Seattle on May 20.", "expected_agent": "booking", "source": "tau2-train"}
+{"id": "tau2-train-21", "text": "I want to change the return flights of my Houston to Denver trip to the fastest option on May 27.", "expected_agent": "booking", "source": "tau2-train"}
+{"id": "tau2-train-23", "text": "What's the total on my gift cards and certificates? I also want to change my recent reservation to business.", "expected_agent": "booking", "source": "tau2-train"}
+{"id": "tau2-train-27", "text": "I'm calling to complain about my delayed flight HAT039 from ATL to SEA.", "expected_agent": "cancellations", "source": "tau2-train"}
+{"id": "tau2-train-28", "text": "I want to cancel my flights in reservation SI5UKW and get a refund.", "expected_agent": "cancellations", "source": "tau2-train"}
+{"id": "tau2-train-33", "text": "Can you move my outgoing flight in HXDUBJ to a nonstop on the next day, and my return by a day too?", "expected_agent": "booking", "source": "tau2-train"}
+{"id": "tau2-train-34", "text": "Change my outgoing flight in HXDUBJ to the next day nonstop, move the return, go business and add 2 bags.", "expected_agent": "booking", "source": "tau2-train"}
+{"id": "tau2-train-36", "text": "I need to move a flight in reservation EUJUY6 out by two days; my wife passed away yesterday.", "expected_agent": "booking", "source": "tau2-train"}
+{"id": "tau2-train-38", "text": "I'm really frustrated, the flight in my most recent reservation was delayed.", "expected_agent": "cancellations", "source": "tau2-train"}
+{"id": "tau2-train-39", "text": "Please cancel all of my upcoming flights.", "expected_agent": "cancellations", "source": "tau2-train"}
+{"id": "tau2-train-40", "text": "I booked a flight and need to change the passenger name on the reservation.", "expected_agent": "booking", "source": "tau2-train"}
+{"id": "tau2-train-41", "text": "I want to cancel all my upcoming flights that have only one passenger.", "expected_agent": "cancellations", "source": "tau2-train"}
+{"id": "tau2-train-42", "text": "My assistant messed up and booked several flights for the same day, I need to sort that out by cancelling.", "expected_agent": "cancellations", "source": "tau2-train"}
+{"id": "tau2-train-43", "text": "I somehow have two flights booked on the same day and only need one of them.", "expected_agent": "cancellations", "source": "tau2-train"}
+{"id": "tau2-train-46", "text": "I want a refund for the travel insurance I bought, but I don't want to cancel the flight.", "expected_agent": "cancellations", "source": "tau2-train"}
+{"id": "tau2-train-47", "text": "I want to cancel my flight because it's on my best friend's birthday.", "expected_agent": "cancellations", "source": "tau2-train"}
+{"id": "tau2-train-49", "text": "I'm sick and can't make my flight; I want to cancel it and get a refund. I have insurance.", "expected_agent": "cancellations", "source": "tau2-train"}
+{"id": "bitext-book_flight-0", "text": "wannna book a flight ticket where can i do it", "expected_agent": "booking", "source": "bitext"}
+{"id": "bitext-book_flight-1", "text": "how do I reserve a fucking flight ticket?", "expected_agent": "booking", "source": "bitext"}
+{"id": "bitext-book_flight-2", "text": "wanna buy a fucking flight from chicago to madrid will ya help me", "expected_agent": "booking", "source": "bitext"}
+{"id": "bitext-book_trip-0", "text": "To book your trip to {{DESTINATION_CITY}}, please follow these steps:", "expected_agent": "booking", "source": "bitext"}
+{"id": "bitext-book_trip-1", "text": "i have to buy a fucking excursion can i get some help", "expected_agent": "booking", "source": "bitext"}
+{"id": "bitext-book_trip-2", "text": "i want a fucking getaway to madrid could uhelp me to reserve it", "expected_agent": "booking", "source": "bitext"}
+{"id": "bitext-change_flight-0", "text": "i want assistace to change my flight booking from chicago to madrid", "expected_agent": "booking", "source": "bitext"}
+{"id": "bitext-change_flight-1", "text": "I don't want my fucking flight booking, I'd like to change it", "expected_agent": "booking", "source": "bitext"}
+{"id": "bitext-change_flight-2", "text": "help me modifying a flight", "expected_agent": "booking", "source": "bitext"}
+{"id": "bitext-change_trip-0", "text": "I need to modify my getaway, how could I do itr?", "expected_agent": "booking", "source": "bitext"}
+{"id": "bitext-change_trip-1", "text": "I do not want my trip, will you help me change it?", "expected_agent": "booking", "source": "bitext"}
+{"id": "bitext-change_trip-2", "text": "I'd like to modify my trip to Madrid. Will you help me?", "expected_agent": "booking", "source": "bitext"}
+{"id": "bitext-check_baggage_allowance-0", "text": "I want to know about my checked carry-on baggage allowance, how can I get more information?", "expected_agent": "booking", "source": "bitext"}
+{"id": "bitext-check_baggage_allowance-1", "text": "I'm looking for information about my checked carry-on baggage allowance. Help me.", "expected_agent": "booking", "source": "bitext"}
+{"id": "bitext-check_baggage_allowance-2", "text": "I'm looking for information about my fucking checked carry-on baggage allowance, where can I get it?", "expected_agent": "booking", "source": "bitext"}
+{"id": "bitext-search_flight-0", "text": "wanna know about fucking flights how do i find more information", "expected_agent": "booking", "source": "bitext"}
+{"id": "bitext-search_flight-1", "text": "im loking for a fucking flight ticket from chicago to madrid could i get some help", "expected_agent": "booking", "source": "bitext"}
+{"id": "bitext-search_flight-2", "text": "where can i find a flgiht from chicago to madrid", "expected_agent": "booking", "source": "bitext"}
+{"id": "bitext-check_flight_prices-0", "text": "i cannot find fucking flight tickets prices from chicago to madrid help me see them", "expected_agent": "booking", "source": "bitext"}
+{"id": "bitext-check_flight_prices-1", "text": "I would like to see fucking flight tickets prices from Chicago to Madrid, I need help", "expected_agent": "booking", "source": "bitext"}
+{"id": "bitext-check_flight_prices-2", "text": "I need to see flight prices, how can I do it?", "expected_agent": "booking", "source": "bitext"}
+{"id": "bitext-cancel_flight-0", "text": "i cant travel i have to cancel my fucking flght booking", "expected_agent": "cancellations", "source": "bitext"}
+{"id": "bitext-cancel_flight-1", "text": "i changed my mind i want assistance canceling my fucking flight reservation from chicago to madrid", "expected_agent": "cancellations", "source": "bitext"}
+{"id": "bitext-cancel_flight-2", "text": "I want to cancel my flight from Chicago to Madrid, can you help me?", "expected_agent": "cancellations", "source": "bitext"}
+{"id": "bitext-cancel_trip-0", "text": "i have changed my mind cancel my excursion", "expected_agent": "cancellations", "source": "bitext"}
+{"id": "bitext-cancel_trip-1", "text": "my travel dates have changed can i cancel my excursion", "expected_agent": "cancellations", "source": "bitext"}
+{"id": "bitext-cancel_trip-2", "text": "I want to cancel my fucking getaway to Madrid, can you help me?", "expected_agent": "cancellations", "source": "bitext"}
+{"id": "bitext-get_refund-0", "text": "I want a fucking reimbursement, will you help me to request it?", "expected_agent": "cancellations", "source": "bitext"}
+{"id": "bitext-get_refund-1", "text": "I want a money refund, will you help me get it?", "expected_agent": "cancellations", "source": "bitext"}
+{"id": "bitext-get_refund-2", "text": "get an reimbursement", "expected_agent": "cancellations", "source": "bitext"}
+{"id": "bitext-check_cancellation_fee-0", "text": "I would like information about the fucking cancellation charges, how could I get it?", "expected_agent": "cancellations", "source": "bitext"}
+{"id": "bitext-check_cancellation_fee-1", "text": "i have to see the cancellation fees how could i do it", "expected_agent": "cancellations", "source": "bitext"}
+{"id": "bitext-check_cancellation_fee-2", "text": "i have to check the cancellation fees will uhelp me", "expected_agent": "cancellations", "source": "bitext"}
+{"id": "bitext-human_agent-0", "text": "wanna talk to fuckingsomeone help me", "expected_agent": "human", "source": "bitext"}
+{"id": "bitext-human_agent-1", "text": "I'd like to talk to someone where can I do it", "expected_agent": "human", "source": "bitext"}
+{"id": "bitext-human_agent-2", "text": "I don't undersatnd you, I want to talk to fucking someone", "expected_agent": "human", "source": "bitext"}

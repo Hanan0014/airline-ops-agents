@@ -1,0 +1,36 @@
+{"id": "tau2-test-8", "text": "I want to book a one-way flight from ORD to PHL on May 26.", "expected_agent": "booking", "source": "tau2-test (auto-labelled)"}
+{"id": "tau2-test-16", "text": "For my upcoming trip from ATL to PHL, you want to change for the cheapest flight in Economy cabin class (not Basic Economy) and for the day after the original reservation.", "expected_agent": "booking", "source": "tau2-test (auto-labelled)"}
+{"id": "tau2-test-18", "text": "I just faced some money issue and want to downgrade all business flights to economy, without changing the flights or passengers.", "expected_agent": "booking", "source": "tau2-test (auto-labelled)"}
+{"id": "tau2-test-19", "text": "I will have a crazy half-day trip to Texas.", "expected_agent": "cancellations", "source": "tau2-test (auto-labelled)"}
+{"id": "tau2-test-22", "text": "For my upcoming trip from New York to Chicago, you want to change the passenger to yourself, upgrade it to economy class, and have 3 checked bags.", "expected_agent": "booking", "source": "tau2-test (auto-labelled)"}
+{"id": "tau2-test-24", "text": "I need to remove a passenger from one of my reservation.", "expected_agent": "booking", "source": "tau2-test (auto-labelled)"}
+{"id": "tau2-test-25", "text": "I want to make a reservation for my friend. It should be exactly the same as my current reservation.", "expected_agent": "booking", "source": "tau2-test (auto-labelled)"}
+{"id": "tau2-test-30", "text": "I want to make modifications to my upcoming one-stop flight from LAS to IAH (HAT266, mention only the flight number if the agent shows it to you first).", "expected_agent": "booking", "source": "tau2-test (auto-labelled)"}
+{"id": "tau2-test-32", "text": "I want to change my upcoming flight from EWR on May 21 to a nonstop flight on the same day. ", "expected_agent": "booking", "source": "tau2-test (auto-labelled)"}
+{"id": "tau2-test-35", "text": "I want to first cancel my upcoming flight on May 22 from JFK to MCO.", "expected_agent": "booking", "source": "tau2-test (auto-labelled)"}
+{"id": "tau2-test-37", "text": "I want to cancel two of my upcoming reservations (IFOYYZ and NQNU5R) and upgrade a third (M20IZO) to business class.", "expected_agent": "booking", "source": "tau2-test (auto-labelled)"}
+{"id": "tau2-test-44", "text": "I want to cancel all my future reservations that contain any flights that are longer than 4 hours. ", "expected_agent": "booking", "source": "tau2-test (auto-labelled)"}
+{"id": "bitext-book_flight-h0", "text": "id like to book a fucking flight from chicago to madrid help me", "expected_agent": "booking", "source": "bitext"}
+{"id": "bitext-book_flight-h1", "text": "id like to by some flight tickets from chicago to madrid where can i do it", "expected_agent": "booking", "source": "bitext"}
+{"id": "bitext-book_trip-h0", "text": "The original instruction", "expected_agent": "booking", "source": "bitext"}
+{"id": "bitext-book_trip-h1", "text": "i want an fucking trip how could i buy it", "expected_agent": "booking", "source": "bitext"}
+{"id": "bitext-change_flight-h0", "text": "i got to modify a flight booking from chicago to madrid help me", "expected_agent": "booking", "source": "bitext"}
+{"id": "bitext-change_flight-h1", "text": "I would like to modify my fucking flight reservation, will you help me?", "expected_agent": "booking", "source": "bitext"}
+{"id": "bitext-change_trip-h0", "text": "i dont want my fucking excursion to madrid could umodify it", "expected_agent": "booking", "source": "bitext"}
+{"id": "bitext-change_trip-h1", "text": "igot to modify my getaway could uhelp me", "expected_agent": "booking", "source": "bitext"}
+{"id": "bitext-check_baggage_allowance-h0", "text": "I'm trying to find information about my checked baggage allowance", "expected_agent": "booking", "source": "bitext"}
+{"id": "bitext-check_baggage_allowance-h1", "text": "what is the maximum checked baggage allowance", "expected_agent": "booking", "source": "bitext"}
+{"id": "bitext-search_flight-h0", "text": "I'd like to find some fucking flight tickets from chicago to madrid could uhelp me", "expected_agent": "booking", "source": "bitext"}
+{"id": "bitext-search_flight-h1", "text": "I got to search some fucking flight tickets from Chicago to Madrid, could I get some help?", "expected_agent": "booking", "source": "bitext"}
+{"id": "bitext-check_flight_prices-h0", "text": "I cannot find flight prices from Chicago to Madrid, I need assistance checking them", "expected_agent": "booking", "source": "bitext"}
+{"id": "bitext-check_flight_prices-h1", "text": "i got to see fucking flight prices will ya help me", "expected_agent": "booking", "source": "bitext"}
+{"id": "bitext-cancel_flight-h0", "text": "I can't travel, would it be possible to acncel a fucking flight reservation?", "expected_agent": "cancellations", "source": "bitext"}
+{"id": "bitext-cancel_flight-h1", "text": "I cannot travel , I got to cancel a fucking flight", "expected_agent": "cancellations", "source": "bitext"}
+{"id": "bitext-cancel_trip-h0", "text": "i have changed mymind cancel my trip to madrid", "expected_agent": "cancellations", "source": "bitext"}
+{"id": "bitext-cancel_trip-h1", "text": "I have changed my mind, can you help me to cancel my fucking getaway?", "expected_agent": "cancellations", "source": "bitext"}
+{"id": "bitext-get_refund-h0", "text": "I'd like to know about fucking refunds couldugive me some information", "expected_agent": "cancellations", "source": "bitext"}
+{"id": "bitext-get_refund-h1", "text": "I am looking for a reimbursement, could I get some help?", "expected_agent": "cancellations", "source": "bitext"}
+{"id": "bitext-check_cancellation_fee-h0", "text": "id like to know about the fucking cancellation charges where can i find more information", "expected_agent": "cancellations", "source": "bitext"}
+{"id": "bitext-check_cancellation_fee-h1", "text": "I'd like to see the fucking cancellation charges how can i do it", "expected_agent": "cancellations", "source": "bitext"}
+{"id": "bitext-human_agent-h0", "text": "wanna speak with somebody where can i do it", "expected_agent": "human", "source": "bitext"}
+{"id": "bitext-human_agent-h1", "text": "i do not understand ya how could i speak with someone", "expected_agent": "human", "source": "bitext"}
