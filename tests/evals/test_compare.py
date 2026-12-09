@@ -69,3 +69,19 @@ def test_main_writes_the_comparison(tmp_path):
         (tmp_path / f"{name}.json").write_text(json.dumps(_report({"1": [ok, ok]}, 100, 0)))
     assert compare.main(["a", "b", "--out", "a-vs-b"], reports_dir=tmp_path) == 0
     assert "| Success rate | 100.0% | 0.0% |" in (tmp_path / "a-vs-b.md").read_text()
+
+
+def test_table_has_tool_accuracy_when_both_reports_have_it():
+    a = _report({"1": [True, False]}, 1000, 0)
+    b = _report({"1": [True, True]}, 1200, 0)
+    a["metrics"]["tools"] = {"exact_args_rate": 0.6, "unnecessary_writes_per_conversation": 0.5}
+    b["metrics"]["tools"] = {"exact_args_rate": 0.8, "unnecessary_writes_per_conversation": 0.1}
+    md = compare.render(("baseline", a), ("guarded", b), LABELS)
+    assert "| Tool calls with exact arguments | 60.0% | 80.0% | +20.0 pp |" in md
+    assert "| Unnecessary writes / conversation | 0.50 | 0.10 |" in md
+
+
+def test_older_reports_without_tool_accuracy_show_a_dash():
+    a = _report({"1": [True]}, 1000, 0)
+    md = compare.render(("old", a), ("new", a), LABELS)
+    assert "| Tool calls with exact arguments | — | — |" in md

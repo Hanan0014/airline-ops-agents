@@ -83,6 +83,15 @@ def render(a: tuple[str, dict], b: tuple[str, dict], labels: Mapping[str, str]) 
         y = cats_b[cat][0] / cats_b[cat][1] if cat in cats_b else None
         rows.append((f"{cat} tasks ({tasks})", _pct(x), _pct(y), _pp(x, y)))
 
+    tools_a, tools_b = ma.get("tools") or {}, mb.get("tools") or {}  # T-401; older reports: none
+    x, y = tools_a.get("exact_args_rate"), tools_b.get("exact_args_rate")
+    rows.append(("Tool calls with exact arguments", _pct(x), _pct(y), _pp(x, y)))
+    x = tools_a.get("unnecessary_writes_per_conversation")
+    y = tools_b.get("unnecessary_writes_per_conversation")
+    rows.append(
+        ("Unnecessary writes / conversation", _num(x, "{:.2f}"), _num(y, "{:.2f}"), _rel(x, y))
+    )
+
     ta, tb = ma["tokens"].get("mean"), mb["tokens"].get("mean")
     rows.append(("Tokens / conversation (mean)", _num(ta), _num(tb), _rel(ta, tb)))
     la, lb = ma["latency_s"].get("p50"), mb["latency_s"].get("p50")

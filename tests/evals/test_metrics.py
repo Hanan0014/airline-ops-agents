@@ -199,3 +199,63 @@ def test_agent_cost_stays_none_when_no_message_has_a_cost():
     }
     [trial] = trials_from_results({"simulations": [sim]})
     assert trial.agent_cost is None
+
+
+# ---------------------------------------------------------------- tool accuracy (T-401)
+
+TASKS = [
+    {
+        "id": "7",
+        "evaluation_criteria": {
+            "actions": [
+                {"name": "get_user_details", "arguments": {"user_id": "u_1"}},
+                {"name": "cancel_reservation", "arguments": {"reservation_id": "ABC123"}},
+            ]
+        },
+    }
+]
+
+
+def _sim(task_id, calls, termination="user_stop"):
+    return {
+        "task_id": task_id,
+        "trial": 0,
+        "reward_info": {"reward": 0.0},
+        "termination_reason": termination,
+        "duration": 1.0,
+        "messages": [
+            {"role": "assistant", "tool_calls": [{"name": n, "arguments": a}]} for n, a in calls
+        ],
+    }
+
+
+def test_trials_carry_tool_accuracy_against_the_task_ground_truth():
+    lookup = ("get_user_details", {"user_id": "u_1"})
+    results = {"tasks": TASKS, "simulations": [_sim("7", [lookup, lookup])]}
+    [t] = trials_from_results(results)
+    assert t.tools.expected == 2
+    assert t.tools.exact_args == 1
+    assert t.tools.missing == ["cancel_reservation"]
+    assert t.tools.unnecessary == 1
+
+
+def test_trials_without_the_task_have_no_tool_accuracy():
+    [t] = trials_from_results({"simulations": [_sim("7", [])]})
+    assert t.tools is None
+
+
+def test_summary_has_tool_accuracy_for_valid_trials_only():
+    results = {
+        "tasks": TASKS,
+        "simulations": [
+            _sim("7", [("get_user_details", {"user_id": "u_1"})]),
+            _sim("7", [], termination="infrastructure_error"),
+        ],
+    }
+    s = summarize(trials_from_results(results))
+    assert s.tools.conversations == 1
+    assert s.tools.exact_args_rate == 0.5
+
+
+def test_summary_without_ground_truth_has_no_tool_accuracy():
+    assert summarize([trial("0", 0, 1.0)]).tools is None

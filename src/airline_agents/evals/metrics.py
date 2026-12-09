@@ -1,4 +1,5 @@
-"""Eval metrics over τ² trial results: success rate, pass^k, pass@k, latency, tokens, cost.
+"""Eval metrics over τ² trial results: success rate, pass^k, pass@k, latency, tokens, cost,
+and tool accuracy against the task's expected actions (evals/tool_accuracy.py).
 
 pass^k (τ-bench, arXiv:2406.12045): the chance that k trials drawn from a task's n trials ALL
 succeed, C(c, k) / C(n, k), averaged over tasks — the reliability number. pass@k: the chance
@@ -15,6 +16,14 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any
 
+from airline_agents.evals.tool_accuracy import (
+    ToolAccuracy,
+    ToolSummary,
+    calls_from_messages,
+    score_calls,
+    summarize_tools,
+)
+
 INFRA_ERROR = "infrastructure_error"
 
 
@@ -28,6 +37,7 @@ class Trial:
     prompt_tokens: int | None  # agent side only
     completion_tokens: int | None
     agent_cost: float | None
+    tools: ToolAccuracy | None = None  # None when the results carry no task ground truth
 
     @property
     def success(self) -> bool:
@@ -55,6 +65,7 @@ class Summary:
     cost_usd: float | None  # mean agent cost per conversation, if the model's price is known
     terminations: dict[str, int]
     per_task: dict[str, list[bool]] = field(default_factory=dict)
+    tools: ToolSummary | None = None
 
     @property
     def complete(self) -> bool:
@@ -113,6 +124,7 @@ def summarize(trials: list[Trial]) -> Summary:
     }
     tokens = [t.tokens for t in valid if t.tokens is not None]
     costs = [t.agent_cost for t in valid if t.agent_cost is not None]
+    scored = [t.tools for t in valid if t.tools is not None]
     return Summary(
         num_tasks=len(per_task),
         k=k,
@@ -127,6 +139,7 @@ def summarize(trials: list[Trial]) -> Summary:
         cost_usd=_mean(costs) if costs else None,
         terminations=dict(Counter(t.termination for t in trials)),
         per_task=per_task,
+        tools=summarize_tools(scored) if scored else None,
     )
 
 
@@ -140,8 +153,13 @@ def _task_sort_key(task_id: str) -> tuple[int, str]:
 
 def trials_from_results(results: dict[str, Any]) -> list[Trial]:
     """Read trials from a τ² results.json (already parsed)."""
+    expected = {
+        str(task["id"]): ((task.get("evaluation_criteria") or {}).get("actions") or [])
+        for task in results.get("tasks") or []
+    }
     trials = []
     for sim in results["simulations"]:
+        task_id = str(sim["task_id"])
         agent_usage = [
             m["usage"]
             for m in sim.get("messages", [])
@@ -149,7 +167,7 @@ def trials_from_results(results: dict[str, Any]) -> list[Trial]:
         ]
         trials.append(
             Trial(
-                task_id=str(sim["task_id"]),
+                task_id=task_id,
                 trial=int(sim.get("trial") or 0),
                 reward=float((sim.get("reward_info") or {}).get("reward") or 0.0),
                 termination=str(sim.get("termination_reason")),
@@ -159,6 +177,11 @@ def trials_from_results(results: dict[str, Any]) -> list[Trial]:
                     sum(u["completion_tokens"] for u in agent_usage) if agent_usage else None
                 ),
                 agent_cost=_agent_cost(sim),
+                tools=(
+                    score_calls(calls_from_messages(sim.get("messages") or []), expected[task_id])
+                    if task_id in expected
+                    else None
+                ),
             )
         )
     return trials

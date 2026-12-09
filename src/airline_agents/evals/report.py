@@ -126,6 +126,7 @@ def render_markdown(summary: Summary, meta: RunMeta) -> str:
             f"{_num(summary.cost_usd, '${:.4f}')} (free tier: $0)."
         ),
         "",
+        *_tool_lines(summary),
         "## How conversations ended",
         "",
         "| Termination | Count |",
@@ -137,6 +138,39 @@ def render_markdown(summary: Summary, meta: RunMeta) -> str:
         marks = "".join("✓" if ok else "✗" for ok in results)
         lines.append(f"| {task} | {marks} | {sum(results)}/{len(results)} |")
     return "\n".join(lines) + "\n"
+
+
+def _tool_lines(summary: Summary) -> list[str]:
+    """T-401; matching rules in evals/tool_accuracy.py."""
+    lines = ["## Tool accuracy", ""]
+    tools = summary.tools
+    if tools is None:
+        return [*lines, "Not measured: no expected actions in the results.", ""]
+    missing = ", ".join(f"`{name}` × {n}" for name, n in tools.missing_by_tool.items())
+    extra = _num(tools.unnecessary_per_conversation, "{:.2f}")
+    extra_writes = _num(tools.unnecessary_writes_per_conversation, "{:.2f}")
+    missing_count = (
+        f"{tools.missing_actions} (in {tools.conversations_with_missing} of "
+        f"{tools.conversations} conversations)"
+    )
+    lines += [
+        "| Metric | Value |",
+        "|---|---|",
+        f"| Right tool | {_num(_pct(tools.right_tool_rate), '{:.1f}%')} |",
+        f"| Exact arguments | {_num(_pct(tools.exact_args_rate), '{:.1f}%')} |",
+        f"| Normalised arguments | {_num(_pct(tools.normalised_args_rate), '{:.1f}%')} |",
+        f"| Unnecessary calls per conversation | {extra} |",
+        f"| Unnecessary writes per conversation | {extra_writes} |",
+        f"| Missing expected actions | {missing_count} |",
+        "",
+        (
+            f"Rates are over all {tools.expected_actions} expected actions. Exact = τ²'s own "
+            "argument check; normalised also accepts case/spacing/list-order differences."
+        ),
+    ]
+    if missing:
+        lines += ["", f"Missing by tool: {missing}."]
+    return [*lines, ""]
 
 
 def _pct(value: float | None) -> float | None:

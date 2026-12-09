@@ -1,6 +1,7 @@
 """Eval report: header (what was run) + metrics, as Markdown and JSON."""
 
 import json
+from dataclasses import replace
 
 from airline_agents.evals.metrics import Trial, summarize
 from airline_agents.evals.report import (
@@ -120,3 +121,53 @@ def test_json_report_round_trips():
     assert data["meta"]["split"] == "train"
     assert data["metrics"]["pass_hat"] == {"1": 0.5}
     assert data["metrics"]["per_task"] == {"0": [True], "1": [False]}
+
+
+def _tool_summary():
+    from airline_agents.evals.tool_accuracy import ToolAccuracy
+
+    trials = [
+        replace(
+            _trial("0", 0, 1.0),
+            tools=ToolAccuracy(expected=2, right_tool=2, exact_args=2, normalised_args=2),
+        ),
+        replace(
+            _trial("1", 0, 0.0),
+            tools=ToolAccuracy(
+                expected=2,
+                right_tool=1,
+                exact_args=0,
+                normalised_args=1,
+                missing=["cancel_reservation"],
+                unnecessary=2,
+                unnecessary_writes=1,
+            ),
+        ),
+    ]
+    return summarize(trials)
+
+
+def test_markdown_report_has_tool_accuracy():
+    md = render_markdown(_tool_summary(), _meta())
+    for expected in (
+        "## Tool accuracy",
+        "| Right tool | 75.0% |",
+        "| Exact arguments | 50.0% |",
+        "| Normalised arguments | 75.0% |",
+        "| Unnecessary calls per conversation | 1.00 |",
+        "| Unnecessary writes per conversation | 0.50 |",
+        "| Missing expected actions | 1 (in 1 of 2 conversations) |",
+        "`cancel_reservation` × 1",
+    ):
+        assert expected in md, expected
+
+
+def test_json_report_has_tool_accuracy():
+    data = json.loads(to_json(_tool_summary(), _meta()))
+    assert data["metrics"]["tools"]["exact_args_rate"] == 0.5
+
+
+def test_report_says_when_there_is_no_ground_truth():
+    md = render_markdown(summarize([_trial("0", 0, 1.0)]), _meta())
+    assert "## Tool accuracy" in md
+    assert "no expected actions in the results" in md
