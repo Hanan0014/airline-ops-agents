@@ -8,19 +8,28 @@ reviewer's decision (approve / edit / reject, via the approval API) resumes the 
 
 While an approval is pending, the customer is told a colleague is reviewing the request; further
 messages are not processed until the decision is in.
+
+Timeout (T-308): `time_out_overdue` resolves every approval pending longer than the timeout as
+`timed_out` and resumes its run. The graph treats that as a no: nothing is written, the agent is
+given a fixed message for the customer, and the case stays in the `timed_out` list for follow-up.
+A reviewer's decision that arrives later is refused (the approval is no longer pending).
 """
 
 from __future__ import annotations
 
 import os
+import time
 from typing import Any
 
 from langgraph.types import Command
 
 from airline_agents.agents.baseline import start_input
-from airline_agents.hitl.approvals import ApprovalRecord, ApprovalStore
+from airline_agents.hitl.approvals import AlreadyDecided, ApprovalRecord, ApprovalStore, Clock
 
 DEFAULT_GREETING = "Hi! How can I help you today?"
+TIMEOUT_REVIEWER = "system:timeout"
+# What the graph is told for each stored decision ("timeout" is stored as status timed_out).
+GRAPH_DECISION = {"approve": "approve", "edit": "edit", "reject": "reject", "timeout": "timed_out"}
 HOLD_TEXT = (
     "Thanks — this needs a quick check by a colleague before I can complete it. I'll get back "
     "to you as soon as it's reviewed."
@@ -49,9 +58,10 @@ def postgres_checkpointer(dsn: str | None = None):
 
 
 class LiveRuntime:
-    def __init__(self, graph: Any, approvals: ApprovalStore) -> None:
+    def __init__(self, graph: Any, approvals: ApprovalStore, clock: Clock = time.time) -> None:
         self.graph = graph
         self.approvals = approvals
+        self.clock = clock
 
     @staticmethod
     def _config(thread_id: str) -> dict[str, Any]:
@@ -89,15 +99,37 @@ class LiveRuntime:
         record = self.approvals.decide(
             approval_id, decision, reviewer=reviewer, reason=reason, edited_args=edited_args
         )
+        choice = GRAPH_DECISION[decision]
         verdict = {
-            "decision": decision,
-            "approved": decision != "reject",
+            "decision": choice,
+            "approved": choice in ("approve", "edit"),
             "reviewer": reviewer,
             "reason": reason,
             "edited_args": edited_args,
         }
         out = self.graph.invoke(Command(resume=verdict), self._config(record.thread_id))
         return record, self._advance(record.thread_id, out)
+
+    def time_out_overdue(self, timeout_s: float) -> list[tuple[ApprovalRecord, dict[str, Any]]]:
+        """Resolve every approval pending for `timeout_s` or longer as timed out (safe default:
+        no write) and resume its run; returns each record and what its customer sees next."""
+        now = self.clock()
+        resolved = []
+        for record in self.approvals.list(status="pending"):
+            if now - record.created_at < timeout_s:
+                continue
+            try:
+                resolved.append(
+                    self.decide(
+                        record.id,
+                        "timeout",
+                        reviewer=TIMEOUT_REVIEWER,
+                        reason=f"no reviewer decision within {timeout_s / 60:g} minutes",
+                    )
+                )
+            except (AlreadyDecided, NotPending):
+                continue  # a reviewer decided in the meantime, or the run is not paused
+        return resolved
 
     def current(self, thread_id: str) -> dict[str, Any] | None:
         """What the thread is paused on now (survives restarts: read from the checkpoint)."""
