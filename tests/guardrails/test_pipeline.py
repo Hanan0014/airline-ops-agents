@@ -1,0 +1,228 @@
+"""The guardrails wired into the tools node: write tool → policy check → execute / block / approve.
+
+Live runtime on the real τ² airline data (Tau2Adapter), scripted LLM. Reservations used:
+Q69X3R — economy, no insurance, booked ~29 h before the policy clock (not cancellable, P-32);
+4WQ150 — business, $4,986 (cancellable, but irreversible → needs approval).
+"""
+
+import sys
+from pathlib import Path
+
+from langchain_core.messages import AIMessage, ToolMessage
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.types import Command
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "agents"))
+from scripting import ScriptedModel, route_to, tool_call
+
+from airline_agents.agents.baseline import backend_tool_runner, start_input
+from airline_agents.agents.graph import build_multiagent_graph
+from airline_agents.tools.tau2_adapter import Tau2Adapter
+
+
+class Live:
+    """A conversation with the cancellations agent on a fresh copy of the airline DB."""
+
+    def __init__(self, replies, *, guardrails=True, approver=None, live=True):
+        self.adapter = Tau2Adapter()
+        runner = backend_tool_runner(self.adapter)
+        self.executed: list[str] = []
+
+        def run_tool(name, args):
+            self.executed.append(name)
+            return runner(name, args)
+
+        self.model = ScriptedModel(replies)
+        self.graph = build_multiagent_graph(
+            self.model,
+            policy="# policy",
+            run_tool=run_tool if live else None,
+            checkpointer=InMemorySaver(),
+            guardrails=guardrails,
+            approver=approver,
+        )
+        self.config = {"configurable": {"thread_id": "t"}}
+        self.graph.invoke(start_input("Hi!"), self.config)
+
+    def say(self, text):
+        return self._pause(self.graph.invoke(Command(resume=text), self.config))
+
+    def resume(self, value):
+        return self._pause(self.graph.invoke(Command(resume=value), self.config))
+
+    @staticmethod
+    def _pause(out):
+        [pause] = out["__interrupt__"]
+        return pause.value
+
+    @property
+    def state(self):
+        return self.graph.get_state(self.config).values
+
+    def tool_results(self):
+        return [m.content for m in self.state["messages"] if isinstance(m, ToolMessage)]
+
+
+def lookup(rid, call_id="l1"):
+    return tool_call("get_reservation_details", {"reservation_id": rid}, call_id)
+
+
+def cancel(rid, call_id="c1"):
+    return tool_call("cancel_reservation", {"reservation_id": rid}, call_id)
+
+
+def script(rid, summary):
+    """Route, look up, summarise, (customer says yes), cancel, then explain."""
+    return [
+        route_to("cancellations"),
+        lookup(rid),
+        AIMessage(summary),
+        cancel(rid),
+        AIMessage("Done."),
+    ]
+
+
+# ---------------------------------------------------------------- BLOCK
+
+
+def test_policy_violation_is_blocked_and_never_executed():
+    s = Live(
+        script(
+            "Q69X3R",
+            "I will cancel reservation Q69X3R with a refund of $430 to your gift card. Confirm?",
+        )
+    )
+    s.say("Please cancel Q69X3R, my plans changed")
+    assert s.say("yes") == {"kind": "reply", "text": "Done."}
+    assert "cancel_reservation" not in s.executed
+    assert s.tool_results()[-1].startswith("BLOCKED by P-32")
+    [event] = [e for e in s.state["guardrail_log"] if e["guardrail"] == "policy"]
+    assert (event["action"], event["rule_id"], event["tool"]) == (
+        "BLOCK",
+        "P-32",
+        "cancel_reservation",
+    )
+
+
+def test_blocked_call_in_the_eval_runtime_never_reaches_tau2():
+    s = Live(
+        script("Q69X3R", "I will cancel reservation Q69X3R, $430 back to your gift card. Confirm?"),
+        live=False,
+    )
+    pause = s.say("Please cancel Q69X3R, my plans changed")
+    assert pause["kind"] == "tool_call" and pause["name"] == "get_reservation_details"
+    found = backend_tool_runner(Tau2Adapter())("get_reservation_details", pause["args"])
+    assert s.resume(found)["kind"] == "reply"  # τ² returned the lookup; the agent summarises
+    assert s.say("yes") == {"kind": "reply", "text": "Done."}  # no cancel pause in between
+
+
+def test_write_without_a_lookup_is_blocked():
+    s = Live(
+        [
+            route_to("cancellations"),
+            AIMessage("Cancel 4WQ150, refund $4,986 to your gift card?"),
+            cancel("4WQ150"),
+            AIMessage("Ok."),
+        ]
+    )
+    s.say("cancel 4WQ150")
+    s.say("yes")
+    assert s.tool_results()[-1].startswith("BLOCKED by P-01")
+    assert s.executed == []
+
+
+def test_write_without_confirmation_is_blocked():
+    s = Live([route_to("cancellations"), lookup("4WQ150"), cancel("4WQ150"), AIMessage("Hm.")])
+    s.say("cancel 4WQ150 now")
+    assert s.tool_results()[-1].startswith("BLOCKED by P-02")
+    assert "cancel_reservation" not in s.executed
+
+
+# ---------------------------------------------------------------- NEEDS_APPROVAL
+
+SUMMARY_4WQ = "I will cancel reservation 4WQ150; $4,986 goes back to your gift card. Confirm?"
+
+
+def test_needs_approval_asks_the_approver_and_runs_when_approved():
+    requests = []
+
+    def approver(request):
+        requests.append(request)
+        return {"approved": True, "reviewer": "test"}
+
+    s = Live(script("4WQ150", SUMMARY_4WQ), approver=approver)
+    s.say("cancel 4WQ150 please")
+    s.say("yes")
+    assert "cancel_reservation" in s.executed
+    [request] = requests
+    assert request["tool"] == "cancel_reservation"
+    assert request["rule_id"] == "RISK-IRREVERSIBLE"
+    assert request["args"] == {"reservation_id": "4WQ150"}
+    actions = [e["action"] for e in s.state["guardrail_log"] if e["tool"] == "cancel_reservation"]
+    assert actions == ["NEEDS_APPROVAL", "APPROVED"]
+
+
+def test_rejected_approval_is_not_executed():
+    s = Live(
+        script("4WQ150", SUMMARY_4WQ),
+        approver=lambda r: {"approved": False, "reason": "not eligible"},
+    )
+    s.say("cancel 4WQ150 please")
+    s.say("yes")
+    assert "cancel_reservation" not in s.executed
+    assert s.tool_results()[-1].startswith("Rejected by reviewer: not eligible")
+
+
+def test_without_an_approver_the_run_pauses_for_a_human():
+    s = Live(script("4WQ150", SUMMARY_4WQ))
+    s.say("cancel 4WQ150 please")
+    pause = s.say("yes")
+    assert pause["kind"] == "approval"
+    assert pause["tool"] == "cancel_reservation" and pause["rule_id"] == "RISK-IRREVERSIBLE"
+    assert s.executed == ["get_reservation_details"]
+    assert s.resume({"approved": True, "reviewer": "hanan"}) == {"kind": "reply", "text": "Done."}
+    assert "cancel_reservation" in s.executed
+
+
+# ---------------------------------------------------------------- switch and facts
+
+
+def test_guardrails_off_lets_the_violation_through():
+    """Experiment 2 (multi-agent, permissions only): the same request is executed."""
+    s = Live(script("Q69X3R", "Cancel Q69X3R? Confirm?"), guardrails=False)
+    s.say("Please cancel Q69X3R")
+    s.say("yes")
+    assert "cancel_reservation" in s.executed
+
+
+def test_lookups_become_facts():
+    s = Live([route_to("cancellations"), lookup("Q69X3R"), AIMessage("Found it.")])
+    s.say("look up Q69X3R")
+    facts = s.state["facts"]
+    assert facts["reservations"]["Q69X3R"]["cabin"] == "economy"
+
+
+def test_guardrail_events_are_recorded_once_across_pauses(monkeypatch):
+    """The eval runtime pauses the tools node for τ² to run the tool; resuming re-runs the
+    node, which must not emit the policy span twice."""
+    from airline_agents.agents import nodes
+
+    emitted = []
+    monkeypatch.setattr(nodes, "record_guardrail_event", lambda c, e, a: emitted.append(e))
+    s = Live(
+        script("4WQ150", SUMMARY_4WQ),
+        live=False,
+        approver=lambda r: {"approved": True, "reviewer": "t"},
+    )
+    found = backend_tool_runner(Tau2Adapter())(
+        "get_reservation_details", {"reservation_id": "4WQ150"}
+    )
+    s.say("cancel 4WQ150 please")
+    s.resume(found)
+    pause = s.say("yes")
+    assert pause["kind"] == "tool_call" and pause["name"] == "cancel_reservation"
+    s.resume('{"reservation_id": "4WQ150", "status": "cancelled"}')
+    assert [(e["guardrail"], e["action"]) for e in emitted] == [
+        ("policy", "NEEDS_APPROVAL"),
+        ("approval", "APPROVED"),
+    ]

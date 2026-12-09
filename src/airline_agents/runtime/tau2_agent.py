@@ -35,6 +35,7 @@ from airline_agents.agents.baseline import build_baseline_graph, start_input
 from airline_agents.agents.graph import build_multiagent_graph
 from airline_agents.agents.specialist import DEFAULT_LIMITS, Limits, ToolCallingModel
 from airline_agents.config import ModelConfig, Role, get_model_config, is_local
+from airline_agents.guardrails.pipeline import auto_approve
 from airline_agents.llm import build_chat_model
 from airline_agents.observability.tracing import (
     ConversationTrace,
@@ -50,6 +51,12 @@ MULTIAGENT_AGENT_NAME = "airline_ops"
 # Cancellations & Compensation is a stub (transfer to human) until T-303.
 STUBBED_SPECIALISTS = ("cancellations",)
 multiagent_graph = partial(build_multiagent_graph, stubbed=STUBBED_SPECIALISTS)
+# Experiment 3: the same graph with the guardrail pipeline on. Approvals are auto-approved (and
+# traced as such) until the scripted reviewer lands in T-306.
+GUARDED_AGENT_NAME = "airline_ops_guarded"
+guarded_graph = partial(
+    build_multiagent_graph, stubbed=STUBBED_SPECIALISTS, guardrails=True, approver=auto_approve
+)
 GraphBuilder = Callable[..., Any]  # (model, *, policy, limits, checkpointer) -> compiled graph
 DEFAULT_GREETING = "Hi! How can I help you today?"
 # Set by scripts/run_tau2.py so traces carry the run name and the trial number.
@@ -211,6 +218,10 @@ def create_multiagent_agent(tools: list[Tool], domain_policy: str, **kwargs: Any
     return _create_agent(tools, domain_policy, MULTIAGENT_AGENT_NAME, multiagent_graph, kwargs)
 
 
+def create_guarded_agent(tools: list[Tool], domain_policy: str, **kwargs: Any) -> Tau2GraphAgent:
+    return _create_agent(tools, domain_policy, GUARDED_AGENT_NAME, guarded_graph, kwargs)
+
+
 def _create_agent(
     tools: list[Tool],
     domain_policy: str,
@@ -241,13 +252,15 @@ def _create_agent(
 
 
 def register() -> None:
-    """Make `--agent airline_ops_baseline` and `--agent airline_ops` available to τ².
+    """Make our agents available to τ²: `--agent airline_ops_baseline` (Experiment 1),
+    `airline_ops` (2: multi-agent) and `airline_ops_guarded` (3: multi-agent + guardrails).
 
     Safe to call more than once.
     """
     for name, factory in (
         (BASELINE_AGENT_NAME, create_baseline_agent),
         (MULTIAGENT_AGENT_NAME, create_multiagent_agent),
+        (GUARDED_AGENT_NAME, create_guarded_agent),
     ):
         if registry.get_agent_factory(name) is None:
             registry.register_agent_factory(factory, name)

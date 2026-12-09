@@ -57,7 +57,7 @@ Size: **S** ≈ ½ day · **M** ≈ 1 day · **L** ≈ 2 days. See `plan.md` for
 
 ## Phase B — Policy engine, guardrails, Coordinator + Booking agent (Dec 11–13)
 
-- [ ] **T-204 · Policy engine (L)**
+- [x] **T-204 · Policy engine (L)**
   Airline policy rules in code (`src/airline_agents/guardrails/policy_engine.py`); every write is checked → `ALLOW` / `BLOCK` / `NEEDS_APPROVAL` + reason.
   *Done when:* unit tests cover each policy rule, including edge cases.
 - [x] **T-203 · Tool permissions (S)**

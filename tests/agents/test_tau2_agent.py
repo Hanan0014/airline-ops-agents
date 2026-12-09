@@ -252,3 +252,36 @@ def test_multiagent_runs_through_the_tau2_orchestrator_and_counts_routing_tokens
     # the routing call's tokens are reported with the first message after it
     assert agent_msgs[0].usage == {"prompt_tokens": 100, "completion_tokens": 10}
     assert agent_msgs[1].usage == {"prompt_tokens": 100, "completion_tokens": 10}
+
+
+# ---------------------------------------------------------------- guarded (T-204)
+
+
+def test_register_adds_the_guarded_system():
+    from airline_agents.runtime.tau2_agent import GUARDED_AGENT_NAME
+
+    register()
+    assert registry.get_agent_factory(GUARDED_AGENT_NAME) is not None
+
+
+def test_guarded_agent_blocks_an_unconfirmed_write_inside_tau2():
+    """Through τ²'s orchestrator: the write is answered by our guardrail, τ² never runs it."""
+    from scripting import route_to
+
+    from airline_agents.runtime.tau2_agent import guarded_graph
+
+    model = ScriptedModel(
+        [
+            route_to("booking"),
+            tool_call("get_reservation_details", {"reservation_id": "AIXC49"}, "c1"),
+            tool_call(
+                "update_reservation_passengers",
+                {"reservation_id": "AIXC49", "passengers": []},
+                "c2",
+            ),
+            AIMessage(content="I need your confirmation first."),
+        ]
+    )
+    run = _run(model, ["Fix the names on AIXC49", STOP], build_graph=guarded_graph)
+    calls = [c.name for m in run.messages if m.role == "assistant" for c in (m.tool_calls or [])]
+    assert calls == ["get_reservation_details"]  # the update never reached τ²

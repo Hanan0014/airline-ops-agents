@@ -41,6 +41,7 @@ from airline_agents.agents.specialist import (
     make_specialist_node,
 )
 from airline_agents.agents.state import SharedState
+from airline_agents.guardrails.pipeline import Approver
 
 CANCELLATIONS_NOTE = (
     "You are the Cancellations & Compensation specialist: cancellations, refunds and "
@@ -90,6 +91,8 @@ def build_multiagent_graph(
     limits: Limits = DEFAULT_LIMITS,
     checkpointer: BaseCheckpointSaver | None = None,
     stubbed: Collection[str] = (),
+    guardrails: bool = False,
+    approver: Approver | None = None,
 ):
     graph = StateGraph(SharedState)
     graph.add_node("customer", customer_node)
@@ -111,7 +114,7 @@ def build_multiagent_graph(
             )
         graph.add_node(agent, node)
         graph.add_conditional_edges(agent, wants_tool, ["tools", "customer"])
-    graph.add_node("tools", make_tools_node(run_tool))
+    graph.add_node("tools", make_tools_node(run_tool, guardrails=guardrails, approver=approver))
     graph.add_node("human", human_node)
 
     agents = [COORDINATOR, *SPECIALISTS, "human"]

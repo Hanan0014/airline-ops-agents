@@ -15,6 +15,7 @@ from typing import Annotated, Any, Protocol, TypedDict
 from langchain_core.messages import AIMessage, AnyMessage, BaseMessage, SystemMessage, ToolMessage
 from langgraph.graph.message import add_messages
 
+from airline_agents.guardrails.facts import merge_facts
 from airline_agents.tools.registry import ToolSpec, openai_schema
 
 TRANSFER_TOOL = "transfer_to_human_agents"
@@ -53,6 +54,7 @@ class AgentState(TypedDict, total=False):
     messages: Annotated[list[AnyMessage], add_messages]
     llm_usage: Annotated[dict[str, int], add_usage]  # includes calls that leave no message
     guardrail_log: Annotated[list[dict[str, str]], operator.add]  # every guardrail decision
+    facts: Annotated[dict[str, Any], merge_facts]  # looked-up data the guardrails trust (P-01)
     steps_this_turn: int
     tool_calls_total: int
     handed_off: bool

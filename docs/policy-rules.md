@@ -75,5 +75,5 @@ Policy clock: **2024-05-15 15:00:00 EST**.
 
 ## Open questions
 
-- P-32: is "other reasons" ever covered by insurance? Policy names only health/weather — treat everything else as not covered.
+- P-32: is "other reasons" ever covered by insurance? Policy names only health/weather. **Decided 2026-12-09:** the reason is free text matched by keywords, and τ² train task 39 expects an insured change-of-plan cancellation to go through → insured without a health/weather reason is `NEEDS_APPROVAL` (reviewer decides), not BLOCK. Uninsured stays BLOCK.
 - P-43: how many passengers counts when only some passengers are affected? Assume all passengers on the reservation.

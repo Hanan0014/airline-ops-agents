@@ -5,10 +5,14 @@
   (eval runtime: τ² executes tools), or runs the tool itself when given `run_tool` (live runtime).
   Before either, the permission guardrail checks that the calling agent owns the tool; a blocked
   call is answered with an error inside the graph — it never reaches τ² or the backend.
+  With `guardrails=True` every write also goes through the policy pipeline (guardrails/pipeline):
+  BLOCK → the reason comes back as the tool result; NEEDS_APPROVAL → `approver` decides, or the
+  run pauses with {"kind": "approval", ...} for a human. Every result updates `facts`.
 """
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from typing import Any
 
@@ -17,8 +21,13 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.types import interrupt
 
 from airline_agents.agents.specialist import AgentState
+from airline_agents.guardrails.facts import facts_from_result
 from airline_agents.guardrails.permissions import BASELINE, check_permission, log_block
+from airline_agents.guardrails.pipeline import Approver, approval_request, check_write
 from airline_agents.observability.tracing import record_guardrail_event, record_tool_call
+from airline_agents.tools.registry import TOOLS
+
+log = logging.getLogger("airline_agents.guardrails")
 
 ToolRunner = Callable[[str, dict[str, Any]], str]
 
@@ -31,31 +40,73 @@ def customer_node(state: AgentState) -> dict[str, Any]:
 
 def make_tools_node(
     run_tool: ToolRunner | None,
+    *,
+    guardrails: bool = False,
+    approver: Approver | None = None,
 ) -> Callable[[AgentState, RunnableConfig], dict[str, Any]]:
     def tools(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
         message = state["messages"][-1]
         call = message.tool_calls[0]
-        verdict = check_permission(message.name or BASELINE, call["name"])
+        agent = message.name or BASELINE
+        name, args = call["name"], call["args"]
+
+        def answer(text: str, events: list[dict[str, str]]) -> dict[str, Any]:
+            # Spans are emitted only here, on the run that finishes: a node that pauses
+            # (approval, τ² tool call) is re-run from the top on resume.
+            for event in events:
+                record_guardrail_event(config, event, args)
+            return {
+                "messages": [ToolMessage(content=text, tool_call_id=call["id"])],
+                "guardrail_log": events,
+            }
+
+        verdict = check_permission(agent, name)
         if not verdict.allowed:
             log_block(verdict)
-            record_guardrail_event(config, verdict.as_event(), call["args"])
-            return {
-                "messages": [
-                    ToolMessage(
-                        content=f"Error: Permission denied. {verdict.reason}",
-                        tool_call_id=call["id"],
+            return answer(f"Error: Permission denied. {verdict.reason}", [verdict.as_event()])
+
+        events: list[dict[str, str]] = []
+        if guardrails and TOOLS[name].is_write:
+            decision = check_write(name, args, state["messages"], state.get("facts"))
+            event = decision.as_event("policy", agent, name)
+            events.append(event)
+            if decision.blocked:
+                log.warning("guardrail=policy action=BLOCK rule=%s tool=%s", decision.rule_id, name)
+                return answer(
+                    f"BLOCKED by {decision.rule_id}: {decision.reason} Explain this to the "
+                    "customer; do not retry the same call.",
+                    events,
+                )
+            if decision.outcome == "NEEDS_APPROVAL":
+                request = approval_request(agent, name, args, decision)
+                verdict_ = approver(request) if approver else interrupt(request)
+                approved = bool(verdict_.get("approved"))
+                review = {
+                    "guardrail": "approval",
+                    "action": "APPROVED" if approved else "REJECTED",
+                    "rule_id": decision.rule_id,
+                    "reason": str(verdict_.get("reason", "")),
+                    "reviewer": str(verdict_.get("reviewer", "")),
+                    "agent": agent,
+                    "tool": name,
+                }
+                events.append(review)
+                if not approved:
+                    return answer(
+                        f"Rejected by reviewer: {review['reason'] or 'no reason given'}. Tell the "
+                        "customer; do not retry the same call.",
+                        events,
                     )
-                ],
-                "guardrail_log": [verdict.as_event()],
-            }
+
         if run_tool is not None:
-            result = run_tool(call["name"], call["args"])
+            result = run_tool(name, args)
         else:
-            result = interrupt(
-                {"kind": "tool_call", "id": call["id"], "name": call["name"], "args": call["args"]}
-            )
-        record_tool_call(config, call["name"], call["args"], result)
-        return {"messages": [ToolMessage(content=result, tool_call_id=call["id"])]}
+            result = interrupt({"kind": "tool_call", "id": call["id"], "name": name, "args": args})
+        record_tool_call(config, name, args, result)
+        return {
+            **answer(result, events),
+            "facts": facts_from_result(name, args, result),
+        }
 
     return tools
 
