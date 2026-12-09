@@ -1,0 +1,105 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      smoke:
+        description: "Also run the 3-task eval smoke test (uses the LLM key in repo secrets)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # τ²-bench is a path dependency (../tau2-bench); CI clones it at the commit used in development.
+  TAU2_REPO: https://github.com/sierra-research/tau2-bench
+  TAU2_COMMIT: c06b07dd7c4d4ec61ba6ff9bcdf0b15dd7ef36d4
+
+jobs:
+  test:
+    name: Lint and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: airline
+          POSTGRES_PASSWORD: airline
+          POSTGRES_DB: airline_agents
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U airline" --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    env:
+      # The Postgres tests (approvals, restart, audit, limits, idempotency) run instead of skipping.
+      DATABASE_URL: postgresql://airline:airline@localhost:5433/airline_agents
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Clone τ²-bench at the pinned commit
+        run: |
+          git clone --filter=blob:none "$TAU2_REPO" "$GITHUB_WORKSPACE/../tau2-bench"
+          git -C "$GITHUB_WORKSPACE/../tau2-bench" checkout --quiet "$TAU2_COMMIT"
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Install
+        run: uv sync --locked
+
+      - name: Lint
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+
+      - name: Tests (no LLM, no network besides Postgres)
+        run: uv run pytest -q
+
+  smoke:
+    name: Eval smoke (3 train tasks × 1 trial)
+    # Costs LLM calls, so never automatic: only on manual dispatch with smoke = true.
+    if: github.event_name == 'workflow_dispatch' && inputs.smoke
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      DEV_MODEL: ${{ vars.DEV_MODEL }}
+      USER_SIM_MODEL: ${{ vars.USER_SIM_MODEL }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      LANGFUSE_TRACING_ENABLED: "false"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Clone τ²-bench at the pinned commit
+        run: |
+          git clone --filter=blob:none "$TAU2_REPO" "$GITHUB_WORKSPACE/../tau2-bench"
+          git -C "$GITHUB_WORKSPACE/../tau2-bench" checkout --quiet "$TAU2_COMMIT"
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - run: uv sync --locked
+
+      - name: Check the model settings are present
+        run: |
+          test -n "$DEV_MODEL" || { echo "Set the DEV_MODEL repo variable"; exit 1; }
+          test -n "$GEMINI_API_KEY" || { echo "Set the GEMINI_API_KEY repo secret"; exit 1; }
+
+      - name: Guarded agent on 3 train tasks
+        run: >-
+          uv run python evals/run_eval.py --agent airline_ops_guarded --split train
+          --num-tasks 3 --trials 1 --reviewer scripted --out ci-smoke
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ci-smoke-report
+          path: evals/reports/ci-smoke.*

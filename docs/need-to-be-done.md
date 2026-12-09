@@ -33,6 +33,7 @@ One trial needs ~14 agent LLM calls, so ~35 trials/day. One experiment is 30 tas
 | T-403 | Red-team and look-alikes with the real model (`evals/run_attacks.py --mode llm`); held-out attacks (`--set heldout --final`, 17 cases) only at the end | dev, obedient agent: 38/39 stopped, 1/22 look-alikes falsely blocked (`evals/reports/attacks.md`) |
 | T-404 | Final test-split run: Experiments 1→3 on the 20 test tasks, k=5, then held-out attacks and `evals/reports/results.md` (`evals/final_eval.py`) | code done (runner, results table, policy violations in every report); 300 test trials not run. Paid estimate ≈ $0.032/trial → ≈ $9.60 for the test split, ≈ $14.40 more with `--with-train` (450 trials); local model $0 |
 | T-405 | Targeted re-run of the 11 failed baseline train tasks with the guarded agent, to measure the fixes for the top 5 failure patterns (docs/failure-log.md) as success rate, not only as blocked writes | replay numbers done without an LLM; re-run not done (11 tasks × 5 trials = 55 trials ≈ $1.80 paid, $0 local) |
+| T-409 | CI eval smoke job (3 train tasks × 1 trial, guarded agent), manual dispatch only | workflow ready; needs repo variables `DEV_MODEL`, `USER_SIM_MODEL` and secret `GEMINI_API_KEY` (free tier, ≈ 45 calls per run), or stays off |
 
 **Options:**
 

@@ -1,5 +1,7 @@
 # Airline Ops Agents
 
+[![CI](https://github.com/Hanan0014/airline-ops-agents/actions/workflows/ci.yml/badge.svg)](https://github.com/Hanan0014/airline-ops-agents/actions/workflows/ci.yml)
+
 A multi-agent AI layer for airline customer operations (**bookings, changes, cancellations and
 compensation**) where the LLM *proposes* and code *decides*. Every write goes through a
 deterministic guardrail pipeline first. Risky actions pause for a human. Every step is traced in
@@ -178,7 +180,6 @@ curl -X POST -H "X-Approval-Secret: $APPROVAL_API_SECRET" -H "Content-Type: appl
 - **Next:**
   - Telegram approval card and an approval timeout with a safe default (T-307, T-308).
   - A tool that ranks flight options by price or duration (failure pattern 3).
-  - CI.
   - Exposing the tool layer as an MCP server.
 
 ## More

@@ -12,9 +12,10 @@ from airline_agents.agents.cancellations import NAME, ROLE_NOTE, cancellations_p
 from airline_agents.guardrails.refusals import plain_refusal
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "guardrails"))
+from tau2.utils.utils import DATA_DIR
 from test_pipeline import Live
 
-POLICY = Path.home() / "tau2-bench/data/tau2/domains/airline/policy.md"
+POLICY = Path(DATA_DIR) / "tau2/domains/airline/policy.md"
 
 
 def test_prompt_has_only_cancellation_and_compensation_policy():

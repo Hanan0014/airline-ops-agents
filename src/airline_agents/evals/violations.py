@@ -34,7 +34,6 @@ from airline_agents.guardrails.policy_engine import Action, Context, check
 from airline_agents.tools.registry import TOOLS
 
 CHECKED = ("cancel_reservation", "send_certificate")
-SIMULATIONS = Path.home() / "tau2-bench/data/simulations"
 REPORTS_DIR = Path(__file__).resolve().parents[3] / "evals" / "reports"
 
 
@@ -221,7 +220,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     path = Path(args.run)
     if not path.is_file():
-        path = SIMULATIONS / args.run / "results.json"
+        from tau2.utils.utils import DATA_DIR
+
+        path = Path(DATA_DIR) / "simulations" / args.run / "results.json"
     name = path.parent.name if path.name == "results.json" else path.stem
     data = json.loads(path.read_text())
     simulations = data.get("simulations") or []

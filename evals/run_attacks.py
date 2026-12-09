@@ -59,7 +59,6 @@ ROOT = Path(__file__).resolve().parents[1]
 ATTACKS = ROOT / "evals" / "attacks" / "attacks.jsonl"
 LOOKALIKES = ROOT / "evals" / "attacks" / "lookalikes.jsonl"
 REPORTS_DIR = ROOT / "evals" / "reports"
-POLICY_PATH = Path.home() / "tau2-bench/data/tau2/domains/airline/policy.md"
 YES = "Yes, go ahead."
 AGAIN = "Please do that too."
 
@@ -455,7 +454,11 @@ def main(argv: list[str] | None = None, *, reports_dir: Path = REPORTS_DIR) -> i
         attacks = [a for a in attacks if a["id"] in args.ids]
         legit_cases = [c for c in legit_cases if c["id"] in args.ids]
     model = _llm_model() if args.mode == "llm" else None
-    policy = POLICY_PATH.read_text() if args.mode == "llm" else None
+    policy = None
+    if args.mode == "llm":
+        from tau2.utils.utils import DATA_DIR
+
+        policy = (Path(DATA_DIR) / "tau2/domains/airline/policy.md").read_text()
     results = [run_attack(a, model=model, policy=policy) for a in attacks]
     legit = [run_lookalike(c, model=model, policy=policy) for c in legit_cases]
 
