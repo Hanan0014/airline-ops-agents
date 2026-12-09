@@ -221,7 +221,15 @@ def make_tools_node(
                     "agent": agent,
                     "tool": name,
                 }
+                if choice == "timed_out":
+                    review["follow_up"] = True  # nobody decided: a person must follow up
                 events.append(review)
+                if choice == "timed_out":
+                    return answer(
+                        "No reviewer decided in time; nothing was done and the case is flagged "
+                        f'for follow-up. Tell the customer exactly: "{TIMEOUT_TEXT}"',
+                        events,
+                    )
                 if choice == "reject":
                     return answer(
                         f"Rejected by reviewer: {review['reason'] or 'no reason given'}. Tell the "
@@ -320,14 +328,27 @@ def make_tools_node(
     return tools
 
 
-REVIEW_ACTIONS = {"approve": "APPROVED", "edit": "EDITED", "reject": "REJECTED"}
+# T-308: what the customer is told when no reviewer decided in time.
+TIMEOUT_TEXT = (
+    "I'm sorry, I couldn't get this approved right now, so nothing has been changed. A "
+    "specialist will follow up with you about this request."
+)
+REVIEW_ACTIONS = {
+    "approve": "APPROVED",
+    "edit": "EDITED",
+    "reject": "REJECTED",
+    "timed_out": "TIMED_OUT",
+}
 
 
 def reviewer_decision(verdict: dict[str, Any]) -> str:
-    """approve / edit / reject; older approvers answer {"approved": bool}."""
+    """approve / edit / reject / timed_out. Fails closed: an unknown decision is a reject, and
+    only verdicts with no decision at all (older approvers) fall back on {"approved": bool}."""
     choice = verdict.get("decision")
     if choice in REVIEW_ACTIONS:
         return choice
+    if choice is not None:
+        return "reject"
     return "approve" if verdict.get("approved") else "reject"
 
 

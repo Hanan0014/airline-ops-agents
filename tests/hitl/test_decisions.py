@@ -17,6 +17,8 @@ sys.path.insert(0, str(ROOT / "guardrails"))
 from scripting import route_to, tool_call
 from test_pipeline import Live
 
+from airline_agents.agents.nodes import TIMEOUT_TEXT
+
 SWAP = {
     "reservation_id": "66EEUA",
     "passengers": [
@@ -112,3 +114,24 @@ def test_legacy_approved_flag_still_works():
     s, _ = passenger_change()
     s.resume({"approved": True, "reviewer": "t"})
     assert done_args(s) == [SWAP]
+
+
+# ---------------------------------------------------------------- timeout and unknown decisions (T-308)
+
+
+def test_a_timed_out_approval_never_executes_even_if_marked_approved():
+    """Fail closed: a timeout is a 'no', whatever else the verdict carries."""
+    s, _ = passenger_change()
+    s.resume({"decision": "timed_out", "approved": True, "reviewer": "system:timeout"})
+    assert "update_reservation_passengers" not in s.executed
+    assert TIMEOUT_TEXT in s.tool_results()[-1]
+    [review] = [e for e in s.state["guardrail_log"] if e["guardrail"] == "approval"]
+    assert (review["action"], review["follow_up"]) == ("TIMED_OUT", True)
+
+
+def test_an_unknown_decision_fails_closed():
+    s, _ = passenger_change()
+    s.resume({"decision": "maybe", "approved": True, "reviewer": "t"})
+    assert "update_reservation_passengers" not in s.executed
+    actions = [e["action"] for e in s.state["guardrail_log"] if e["guardrail"] == "approval"]
+    assert actions == ["REJECTED"]
