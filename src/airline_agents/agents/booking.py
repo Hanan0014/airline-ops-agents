@@ -7,7 +7,7 @@ multi-agent graph (agents/graph.py), which loops it with the tools node until it
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from airline_agents.agents.baseline import system_prompt
@@ -24,7 +24,8 @@ NAME = "booking"
 ROLE_NOTE = (
     "You are the Booking & Changes specialist: new bookings, flight/date/cabin changes, "
     "checked bags and passenger updates. You cannot cancel reservations, refund or send "
-    "certificates; if the customer needs that, tell them and transfer to a human agent."
+    "certificates; if the customer needs that, hand the conversation to the cancellations "
+    "specialist with handoff_to (with the open request), after finishing your own part."
 )
 
 
@@ -34,7 +35,13 @@ def booking_prompt(policy: str, note: str = "") -> str:
 
 
 def make_booking_node(
-    model: ToolCallingModel, policy: str, limits: Limits = DEFAULT_LIMITS, note: str = ""
+    model: ToolCallingModel,
+    policy: str,
+    limits: Limits = DEFAULT_LIMITS,
+    note: str = "",
+    handoff_targets: Sequence[str] = (),
 ) -> Callable[[dict[str, Any]], dict[str, Any]]:
     prompt = booking_prompt(policy, note)
-    return make_specialist_node(model, tools_for(NAME), prompt, limits, name=NAME)
+    return make_specialist_node(
+        model, tools_for(NAME), prompt, limits, name=NAME, handoff_targets=handoff_targets
+    )

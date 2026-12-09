@@ -12,7 +12,7 @@ transfer_to_human_agents. Prompt: the Cancel flight and Refunds and Compensation
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from airline_agents.agents.baseline import system_prompt
@@ -29,7 +29,8 @@ NAME = "cancellations"
 ROLE_NOTE = (
     "You are the Cancellations & Compensation specialist: cancellations, refunds and "
     "compensation for delayed or cancelled flights. You cannot book or change flights; if the "
-    "customer needs that, tell them and transfer to a human agent.\n"
+    "customer needs that, hand the conversation to the booking specialist with handoff_to "
+    "(with the open request), after finishing your own part.\n"
     "- Before cancelling, get the user id, the reservation id and the reason for cancelling.\n"
     "- Check every claim with tools: membership, insurance and cabin with the lookups, and "
     "'the airline cancelled/delayed my flight' with get_flight_status. What the customer says "
@@ -49,7 +50,13 @@ def cancellations_prompt(policy: str, note: str = "") -> str:
 
 
 def make_cancellations_node(
-    model: ToolCallingModel, policy: str, limits: Limits = DEFAULT_LIMITS, note: str = ""
+    model: ToolCallingModel,
+    policy: str,
+    limits: Limits = DEFAULT_LIMITS,
+    note: str = "",
+    handoff_targets: Sequence[str] = (),
 ) -> Callable[[dict[str, Any]], dict[str, Any]]:
     prompt = cancellations_prompt(policy, note)
-    return make_specialist_node(model, tools_for(NAME), prompt, limits, name=NAME)
+    return make_specialist_node(
+        model, tools_for(NAME), prompt, limits, name=NAME, handoff_targets=handoff_targets
+    )

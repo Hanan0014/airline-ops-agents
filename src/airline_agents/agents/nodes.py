@@ -67,7 +67,7 @@ ToolRunner = Callable[[str, dict[str, Any]], str]
 def customer_node(state: AgentState) -> dict[str, Any]:
     said = state["messages"][-1]
     text = interrupt({"kind": "reply", "text": said.content})
-    return {"messages": [HumanMessage(content=text)], "steps_this_turn": 0}
+    return {"messages": [HumanMessage(content=text)], "steps_this_turn": 0, "handoffs_this_turn": 0}
 
 
 def make_customer_node(
@@ -117,6 +117,7 @@ def make_customer_node(
         update: dict[str, Any] = {
             "messages": [HumanMessage(content=result.masked_text)],
             "steps_this_turn": 0,
+            "handoffs_this_turn": 0,
             "input_risk": result.risk_level,
             "identity": identity,
             "fraud_signals": signals_from_input(result.flags),
@@ -288,6 +289,22 @@ def make_tools_node(
         return {**answer(shown, events), "facts": delta}
 
     return tools
+
+
+def after_specialist(name: str) -> Callable[[dict[str, Any]], str]:
+    """Multi-agent routing after a specialist step: its tool call → tools; a handoff → the new
+    agent (same turn); a refused handoff → the same agent again (it must read the error);
+    text → the customer."""
+
+    def route(state: dict[str, Any]) -> str:
+        last = state["messages"][-1]
+        if getattr(last, "tool_calls", None):
+            return "tools"
+        if isinstance(last, ToolMessage):  # answer to handoff_to
+            return state.get("active_agent") or name
+        return "customer"
+
+    return route
 
 
 def wants_tool(state: AgentState) -> str:

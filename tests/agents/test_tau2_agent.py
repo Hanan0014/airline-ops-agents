@@ -326,3 +326,35 @@ def test_guarded_agent_writes_every_decision_to_the_audit_log_once():
     assert row.rule_id
     assert json.loads(row.args) == {"reservation_id": "AIXC49", "passengers": []}
     assert row.conversation_id
+
+
+def test_handoff_between_specialists_stays_inside_our_graph():
+    """A mixed request (cancel + change) inside τ²: the handoff is internal, τ² sees only
+    airline tool calls and one continuous conversation."""
+    from scripting import route_to
+
+    from airline_agents.agents.handoff import HANDOFF_TOOL
+    from airline_agents.runtime.tau2_agent import multiagent_graph
+
+    model = ScriptedModel(
+        [
+            route_to("cancellations"),
+            tool_call("get_user_details", {"user_id": "mia_li_3668"}, "c0"),
+            tool_call(
+                HANDOFF_TOOL,
+                {"agent": "booking", "reason": "change", "open_request": "change AIXC49"},
+                "h1",
+            ),
+            AIMessage("Which new date would you like for AIXC49?"),
+        ]
+    )
+    run = _run(
+        model,
+        ["I'm Mia Li, mia_li_3668. Cancel one trip and change AIXC49.", STOP],
+        build_graph=multiagent_graph,
+    )
+    calls = [c.name for m in run.messages if m.role == "assistant" for c in (m.tool_calls or [])]
+    assert calls == ["get_user_details"]
+    assert HANDOFF_TOOL not in calls
+    texts = [m.content for m in run.messages if m.role == "assistant" and m.content]
+    assert "Which new date would you like for AIXC49?" in texts

@@ -15,6 +15,7 @@ from langchain_core.messages import AIMessage, AnyMessage, BaseMessage, SystemMe
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph.message import add_messages
 
+from airline_agents.agents.handoff import HANDOFF_TOOL, handle_handoff, handoff_schema
 from airline_agents.guardrails.facts import merge_facts
 from airline_agents.guardrails.fraud import union_signals
 from airline_agents.guardrails.identity import too_many_attempts_event, verification_failed
@@ -62,6 +63,7 @@ class AgentState(TypedDict, total=False):
     identity: dict[str, Any]  # verification state, see guardrails/identity (T-209)
     fraud_signals: Annotated[list[str], union_signals]  # see guardrails/fraud (T-209)
     steps_this_turn: int
+    handoffs_this_turn: int  # specialist handoffs since the last customer message (T-304)
     tool_calls_total: int
     handed_off: bool
 
@@ -76,10 +78,15 @@ def make_specialist_node(
     system_prompt: str,
     limits: Limits = DEFAULT_LIMITS,
     name: str | None = None,
+    handoff_targets: Sequence[str] = (),
 ) -> Callable[[dict[str, Any]], dict[str, Any]]:
     """A specialist step. With a `name` (multi-agent graph) it tags its messages, sees only its
-    own tool calls (`agent_view`) and gets the latest handoff note addressed to it."""
-    bound = model.bind_tools([openai_schema(spec) for spec in tools])
+    own tool calls (`agent_view`) and gets the latest handoff note addressed to it. With
+    `handoff_targets` it may also call `handoff_to` (T-304), handled here, not by the tools node."""
+    schemas = [openai_schema(spec) for spec in tools]
+    if handoff_targets:
+        schemas.append(handoff_schema(handoff_targets))
+    bound = model.bind_tools(schemas)
     system = SystemMessage(content=system_prompt)
 
     # Annotated as a plain dict on purpose: LangGraph uses a node's type hint as its input
@@ -117,12 +124,14 @@ def make_specialist_node(
             prompt = [system, *_handoff_note(state, name), *agent_view(messages, name)]
         reply = _one_action(bound.invoke(prompt))
         reply.name = name
-        return {
-            "messages": [reply],
+        counted = {
             "steps_this_turn": steps + 1,
             "tool_calls_total": calls + len(reply.tool_calls),
             **usage_update(reply),
         }
+        if handoff_targets and reply.tool_calls and reply.tool_calls[0]["name"] == HANDOFF_TOOL:
+            return {**handle_handoff(state, reply, name, handoff_targets), **counted}
+        return {"messages": [reply], **counted}
 
     return specialist
 
@@ -171,7 +180,9 @@ def _handoff_note(state: dict[str, Any], name: str) -> list[SystemMessage]:
             content=(
                 f"Handoff from {last['source']}: {last['reason']}. "
                 f"Context: {last['context'] or 'none given'}. "
-                "Continue the conversation; do not greet the customer again."
+                "Continue the conversation; do not greet the customer again, and do not ask "
+                "the customer again for anything listed here (user id, reservation ids, what "
+                "was already done)."
             )
         )
     ]

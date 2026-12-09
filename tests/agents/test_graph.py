@@ -8,6 +8,7 @@ from scripting import ScriptedModel, route_to, tool_call
 from airline_agents.agents.baseline import start_input
 from airline_agents.agents.coordinator import CLARIFY_TEXT, ROUTE_TOOL, RouteDecision
 from airline_agents.agents.graph import build_multiagent_graph
+from airline_agents.agents.handoff import HANDOFF_TOOL
 from airline_agents.agents.roles import AGENT_TOOLS
 from airline_agents.agents.specialist import HANDED_OFF_TEXT, TRANSFER_TOOL, agent_view
 
@@ -51,7 +52,7 @@ def test_coordinator_routes_to_booking_in_the_same_turn():
         "text": "Sure, let me look up AIXC49.",
     }
     assert model.call_tools[0] == [ROUTE_TOOL]  # coordinator: routing only, no airline tools
-    assert set(model.call_tools[1]) == set(AGENT_TOOLS["booking"])
+    assert set(model.call_tools[1]) == {*AGENT_TOOLS["booking"], HANDOFF_TOOL}
     assert s.state["active_agent"] == "booking"
     [handoff] = s.state["handoff_history"]
     assert handoff == {
@@ -84,7 +85,7 @@ def test_next_turns_stay_with_the_active_specialist():
     s.send("cancel my trip")
     assert s.send("mia_li_3668") == {"kind": "reply", "text": "Thanks."}
     assert len(model.calls) == 3  # no second routing call
-    assert set(model.call_tools[2]) == set(AGENT_TOOLS["cancellations"])
+    assert set(model.call_tools[2]) == {*AGENT_TOOLS["cancellations"], HANDOFF_TOOL}
 
 
 def test_specialist_tool_calls_go_through_tools_and_back():

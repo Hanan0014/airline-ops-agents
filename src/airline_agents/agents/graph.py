@@ -10,8 +10,9 @@
 The coordinator runs until it has routed; after that the chosen specialist stays active for the
 following turns (docs/architecture.md §3). Each specialist has its own tools and only its own
 policy sections (agents/prompts.py). A specialist listed in `stubbed` is not built yet: routing
-to it transfers the customer to a human. Specialist-to-specialist `handoff_to` comes with T-304;
-until then a specialist transfers to a human when the customer needs the other one.
+to it transfers the customer to a human. A specialist that needs the other one calls
+`handoff_to` (agents/handoff.py, T-304): the conversation moves in the same turn, with a context
+built from the conversation state.
 """
 
 from __future__ import annotations
@@ -30,9 +31,9 @@ from airline_agents.agents.coordinator import NAME as COORDINATOR
 from airline_agents.agents.coordinator import make_coordinator_node
 from airline_agents.agents.nodes import (
     ToolRunner,
+    after_specialist,
     make_customer_node,
     make_tools_node,
-    wants_tool,
 )
 from airline_agents.agents.roles import SPECIALISTS
 from airline_agents.agents.specialist import (
@@ -118,12 +119,15 @@ def build_multiagent_graph(
             graph.add_node(agent, make_stub_node(agent))
             graph.add_edge(agent, "tools")
             continue
+        targets = [a for a in SPECIALISTS if a != agent and a not in stubbed]
         if agent == BOOKING:
-            node = make_booking_node(model, policy, limits, note)
+            node = make_booking_node(model, policy, limits, note, targets)
         else:
-            node = make_cancellations_node(model, policy, limits, note)
+            node = make_cancellations_node(model, policy, limits, note, targets)
         graph.add_node(agent, node)
-        graph.add_conditional_edges(agent, wants_tool, ["tools", "customer"])
+        graph.add_conditional_edges(
+            agent, after_specialist(agent), ["tools", "customer", *SPECIALISTS]
+        )
     graph.add_node(
         "tools",
         make_tools_node(
