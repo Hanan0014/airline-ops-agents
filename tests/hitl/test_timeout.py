@@ -5,6 +5,7 @@ decision is refused. Uses a fake clock, so no real waiting."""
 from __future__ import annotations
 
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -17,7 +18,7 @@ from script_model import INTRO, ConversationScript
 from airline_agents.agents.baseline import backend_tool_runner
 from airline_agents.agents.graph import build_multiagent_graph
 from airline_agents.agents.nodes import TIMEOUT_TEXT
-from airline_agents.hitl.api import SECRET_HEADER, create_app
+from airline_agents.hitl.api import SECRET_HEADER, create_app, timeout_from_env
 from airline_agents.hitl.approvals import InMemoryApprovalStore
 from airline_agents.hitl.runtime import TIMEOUT_REVIEWER, LiveRuntime
 from airline_agents.tools.tau2_adapter import Tau2Adapter
@@ -122,3 +123,32 @@ def test_each_overdue_thread_times_out_once(runtime, clock):
     clock.now += 60
     assert [r.id for r, _ in runtime.time_out_overdue(TIMEOUT_S)] == [second]
     assert runtime.time_out_overdue(TIMEOUT_S) == []
+
+
+# ---------------------------------------------------------------- the sweep in the API process
+
+
+@pytest.mark.parametrize(
+    ("value", "minutes"),
+    [(None, 15), ("", 15), ("5", 5), ("0.5", 0.5), ("abc", 15), ("0", 15), ("-3", 15)],
+)
+def test_timeout_comes_from_the_environment_with_a_safe_default(monkeypatch, value, minutes):
+    """A missing or unusable value never disables the timeout: it falls back to 15 minutes."""
+    if value is None:
+        monkeypatch.delenv("APPROVAL_TIMEOUT_MINUTES", raising=False)
+    else:
+        monkeypatch.setenv("APPROVAL_TIMEOUT_MINUTES", value)
+    assert timeout_from_env() == minutes * 60
+
+
+def test_the_api_process_times_out_overdue_approvals_in_the_background(runtime, clock):
+    approval_id = pending(runtime)
+    clock.now += TIMEOUT_S
+    app = create_app(runtime, "s", timeout_s=TIMEOUT_S, sweep_every_s=0.01)
+    with TestClient(app):  # the sweep runs while the app is up
+        deadline = time.monotonic() + 5
+        while runtime.approvals.get(approval_id).status == "pending":
+            assert time.monotonic() < deadline, "the background sweep never ran"
+            time.sleep(0.02)
+    assert runtime.approvals.get(approval_id).status == "timed_out"
+    assert state(runtime)["facts"]["done"] == []

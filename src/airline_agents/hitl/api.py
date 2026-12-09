@@ -8,13 +8,21 @@
 Every request needs the header `X-Approval-Secret` equal to APPROVAL_API_SECRET; with no secret
 configured every request is refused (fail closed). Responses include `time_to_decision_s`.
 
+Timeout (T-308): while the service runs, a background task resolves approvals left pending for
+APPROVAL_TIMEOUT_MINUTES (default 15) as timed out: no write, a follow-up message for the
+customer, and the case listed under `GET /approvals?status=timed_out`.
+
 Run the live service:  uv run uvicorn --factory airline_agents.hitl.api:create_app_from_env
 """
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import hmac
+import logging
 import os
+from collections.abc import AsyncIterator
 from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException
@@ -24,6 +32,32 @@ from airline_agents.hitl.approvals import AlreadyDecided
 from airline_agents.hitl.runtime import LiveRuntime, NotPending
 
 SECRET_HEADER = "X-Approval-Secret"
+DEFAULT_TIMEOUT_MINUTES = 15.0
+SWEEP_EVERY_S = 30.0
+log = logging.getLogger(__name__)
+
+
+def timeout_from_env() -> float:
+    """APPROVAL_TIMEOUT_MINUTES in seconds. Missing, unparsable or non-positive values fall back
+    to the default: a bad setting must never switch the timeout off."""
+    raw = os.getenv("APPROVAL_TIMEOUT_MINUTES", "")
+    try:
+        minutes = float(raw)
+    except ValueError:
+        minutes = DEFAULT_TIMEOUT_MINUTES
+    if not minutes > 0:
+        minutes = DEFAULT_TIMEOUT_MINUTES
+    return minutes * 60
+
+
+async def _sweep(runtime: LiveRuntime, timeout_s: float, every_s: float) -> None:
+    while True:
+        try:
+            for record, _ in await asyncio.to_thread(runtime.time_out_overdue, timeout_s):
+                log.warning("approval %s timed out (thread %s)", record.id, record.thread_id)
+        except Exception:  # keep sweeping: one failing run must not stop the others' timeouts
+            log.exception("approval timeout sweep failed")
+        await asyncio.sleep(every_s)
 
 
 class DecisionIn(BaseModel):
@@ -39,8 +73,27 @@ class DecisionIn(BaseModel):
         return self
 
 
-def create_app(runtime: LiveRuntime, secret: str | None) -> FastAPI:
-    app = FastAPI(title="airline-ops approvals")
+def create_app(
+    runtime: LiveRuntime,
+    secret: str | None,
+    *,
+    timeout_s: float | None = None,
+    sweep_every_s: float = SWEEP_EVERY_S,
+) -> FastAPI:
+    """The approval API; with `timeout_s`, overdue approvals are timed out in the background."""
+
+    @contextlib.asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        task = None
+        if timeout_s is not None:
+            task = asyncio.create_task(_sweep(runtime, timeout_s, sweep_every_s))
+        yield
+        if task is not None:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
+
+    app = FastAPI(title="airline-ops approvals", lifespan=lifespan)
 
     def authorized(x_approval_secret: str | None = Header(default=None)) -> None:
         if (
@@ -89,4 +142,8 @@ def create_app_from_env() -> FastAPI:
     from airline_agents.llm import build_chat_model
 
     model = build_chat_model(get_model_config(Role.AGENT))
-    return create_app(build_live_runtime(model), os.getenv("APPROVAL_API_SECRET"))
+    return create_app(
+        build_live_runtime(model),
+        os.getenv("APPROVAL_API_SECRET"),
+        timeout_s=timeout_from_env(),
+    )
