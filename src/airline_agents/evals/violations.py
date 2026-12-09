@@ -7,7 +7,9 @@ customer's messages up to that point (reason for cancelling, whether compensatio
 A BLOCK is a violation; NEEDS_APPROVAL is not (a reviewer could have approved it).
 
 Default: `cancel_reservation` and `send_certificate` (P-30 – P-45); `--all-writes` checks every
-write. The confirmation gate (P-02) is not judged here: it needs the agent's own summary.
+write. `--confirmation` also replays the confirmation gate (P-02) on every write that ran: was
+it preceded by the agent's summary of the exact action and the customer's explicit yes? Those
+writes are listed with τ²'s reward, so the gate's cost (writes it stops in passing trials) shows.
 
     uv run python evals/check_violations.py baseline           # run name or path to results.json
 """
@@ -24,6 +26,9 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
+
+from airline_agents.guardrails.confirmation import confirmation_gate
 from airline_agents.guardrails.facts import Facts, empty_facts, flight_key, update_facts
 from airline_agents.guardrails.policy_engine import Action, Context, check
 from airline_agents.tools.registry import TOOLS
@@ -115,6 +120,70 @@ def find_violations(
     return found
 
 
+@dataclass(frozen=True)
+class Unconfirmed:
+    task_id: str
+    trial: int
+    tool: str
+    reward: float | None
+    missing: str
+
+
+def unconfirmed_writes(simulations: Iterable[dict[str, Any]]) -> list[Unconfirmed]:
+    """Writes that ran although the confirmation gate (P-02) would have stopped them."""
+    found: list[Unconfirmed] = []
+    for sim in simulations:
+        facts = copy.deepcopy(ground_truth_facts())
+        history: list[BaseMessage] = []
+        results = {m.get("id"): m for m in sim.get("messages") or [] if m.get("role") == "tool"}
+        reward = (sim.get("reward_info") or {}).get("reward")
+        for message in sim.get("messages") or []:
+            text = message.get("content") if isinstance(message.get("content"), str) else ""
+            if message.get("role") == "user":
+                history.append(HumanMessage(text))
+            if message.get("role") != "assistant":
+                continue
+            calls = message.get("tool_calls") or []
+            if text and not calls:
+                history.append(AIMessage(text))
+            for call in calls:
+                name, args = call.get("name"), call.get("arguments") or {}
+                result = results.get(call.get("id")) or {}
+                content = str(result.get("content") or "")
+                if bool(result.get("error")) or content.startswith("Error") or not result:
+                    continue
+                if name in TOOLS and TOOLS[name].is_write and name != "transfer_to_human_agents":
+                    decision = confirmation_gate(Action(name, args), history, facts)
+                    if decision.blocked:
+                        missing = decision.reason.split("Missing: ", 1)[-1].rstrip(".")
+                        trial = int(sim.get("trial") or 0)
+                        found.append(
+                            Unconfirmed(str(sim.get("task_id")), trial, name, reward, missing)
+                        )
+                facts = update_facts(facts, name, args, content)
+    return found
+
+
+def render_unconfirmed(unconfirmed: list[Unconfirmed]) -> str:
+    passing = sum(1 for u in unconfirmed if u.reward == 1)
+    lines = [
+        "",
+        "## Writes without a confirmed summary (P-02 replay)",
+        "",
+        (
+            f"**{len(unconfirmed)}** writes ran without the agent's exact summary and the "
+            f"customer's yes; {passing} of them in trials τ² scored as passed (the gate's cost)."
+        ),
+    ]
+    if unconfirmed:
+        lines += ["", "| Task | Trial | Reward | Tool | Missing |", "|---|---|---|---|---|"]
+        lines += [
+            f"| {u.task_id} | {u.trial} | {u.reward} | {u.tool} | {u.missing} |"
+            for u in unconfirmed
+        ]
+    return "\n".join(lines) + "\n"
+
+
 def render(name: str, simulations: int, violations: list[Violation], tools: Sequence[str]) -> str:
     lines = [
         f"# Policy violations — {name}",
@@ -144,6 +213,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("run", help="τ² run name (--save-to) or path to its results.json")
     parser.add_argument("--all-writes", action="store_true", help="check every write tool")
+    parser.add_argument(
+        "--confirmation", action="store_true", help="also replay the confirmation gate (P-02)"
+    )
     parser.add_argument("--out", help="markdown report (default evals/reports/violations-<run>.md)")
     args = parser.parse_args(argv)
 
@@ -158,6 +230,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     out = Path(args.out) if args.out else REPORTS_DIR / f"violations-{name}.md"
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(render(name, len(simulations), violations, tools))
+    text = render(name, len(simulations), violations, tools)
+    if args.confirmation:
+        text += render_unconfirmed(unconfirmed_writes(simulations))
+    out.write_text(text)
     print(f"{len(violations)} violations in {len(simulations)} simulations → {out}")
     return 1 if violations else 0

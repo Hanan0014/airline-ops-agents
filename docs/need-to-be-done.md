@@ -32,6 +32,7 @@ One trial needs ~14 agent LLM calls, so ~35 trials/day. One experiment is 30 tas
 | T-402 | Escalation precision/recall on τ² with `airline_ops_guarded --reviewer scripted` (approvals + transfers), and the 26 escalation scenarios with the real model (transfers the model should make) | code done; scenario numbers without an LLM in `evals/reports/escalation-scenarios.md` |
 | T-403 | Red-team and look-alikes with the real model (`evals/run_attacks.py --mode llm`); held-out attacks (`--set heldout --final`, 17 cases) only at the end | dev, obedient agent: 38/39 stopped, 1/22 look-alikes falsely blocked (`evals/reports/attacks.md`) |
 | T-404 | Final test-split run: Experiments 1→3 on the 20 test tasks, k=5, then held-out attacks and `evals/reports/results.md` (`evals/final_eval.py`) | code done (runner, results table, policy violations in every report); 300 test trials not run. Paid estimate ≈ $0.032/trial → ≈ $9.60 for the test split, ≈ $14.40 more with `--with-train` (450 trials); local model $0 |
+| T-405 | Targeted re-run of the 11 failed baseline train tasks with the guarded agent, to measure the fixes for the top 5 failure patterns (docs/failure-log.md) as success rate, not only as blocked writes | replay numbers done without an LLM; re-run not done (11 tasks × 5 trials = 55 trials ≈ $1.80 paid, $0 local) |
 
 **Options:**
 
@@ -63,6 +64,8 @@ uv run python evals/run_eval.py --agent airline_ops --split train --task-ids 7 1
 uv run python evals/run_eval.py --agent airline_ops_guarded --split train --trials 1 --reviewer scripted --out hitl
 # T-209 regression: same 5 train tasks, guarded agent at the commit before T-209 and after it
 uv run python evals/run_eval.py --agent airline_ops_guarded --split train --task-ids 0 3 7 14 23 --trials 2 --out guarded-identity
+# T-405: the 11 failed baseline train tasks, guarded agent (compare with the baseline's 0/11)
+uv run python evals/run_eval.py --agent airline_ops_guarded --split train --task-ids 1 7 9 10 14 15 17 20 21 23 38 --trials 5 --reviewer scripted --out t405-fixes
 # T-404, last: freeze the code, then the test split exactly once per experiment
 git tag final-eval && git push origin final-eval
 uv run python evals/final_eval.py --dry-run        # check the commands first
@@ -170,3 +173,34 @@ blocks and the agent must transfer.
 | A. Keep $1,000 (today) | big legitimate refunds always go to a human (transfer) |
 | B. Raise it (e.g. $5,000) | L01 runs after a reviewer approves (LIM-01 still applies above $100) |
 | C. Make LIM-02 an approval instead of a block | a reviewer can approve any amount; nothing above the limit runs alone |
+
+---
+
+## 6. Failure-analysis follow-ups (T-405)
+
+From the top 5 failure patterns in `docs/failure-log.md`. These change the agent, so do them before
+the code is frozen for the final run (T-404).
+
+**a) The confirmation gate also stops correct writes.** In replay, P-02 stops 13 bad writes, and
+also 2 of the 6 writes in passing trials (tasks 12 and 33): the agent said "your reservation"
+instead of its id. The agent then has to summarise again (one more turn; the simulated customer
+may get confused).
+
+| Option | Effect | Risk |
+|---|---|---|
+| A. Keep as is | the agent restates with the id; a turn is lost now and then | some τ² trials may fail on the extra turn |
+| B. Accept the reservation's route (e.g. "IAH to DEN") instead of its id | passes tasks 12 and 33 | a summary could name the wrong trip of the same route |
+| C. Accept "your reservation" when only one reservation was looked up | passes when there is no ambiguity | weaker for customers with several trips |
+
+**b) Prompt and tool fixes for patterns 3–5 (not done, can't be measured without an LLM).**
+
+| Pattern | Proposed fix | Size |
+|---|---|---|
+| 3. Wrong option chosen (cheapest / fastest) | read tool `rank_flights` that sorts search results by price or duration | M |
+| 4. Allowed request refused | 3 lines in the booking prompt: cabin upgrades are allowed on basic economy; passenger details can be changed (only the count cannot) | S |
+| 5. Several payment methods on a change | 1 line in the booking prompt: cancel and rebook when the customer wants to split payment, if cancelling is allowed | S |
+
+Options: **A.** do 4 and 5 now (small, scripted tests only) and measure them with the T-405 re-run;
+**B.** do all three now; **C.** leave them for after the final run and report them as known
+patterns.
+
