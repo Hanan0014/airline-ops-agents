@@ -206,3 +206,72 @@ def test_re_asking_a_known_reservation_id_is_detected():
 def test_asking_for_new_information_is_fine():
     messages = [AIMessage("Which date would you like to fly instead?", name="booking")]
     assert reasked_known_info(messages, _handoff_record("user id emma_kim_9957")) == []
+
+
+# ---------------------------------------------------------------- several payment methods (T-405)
+
+SILVA = "I'm Mohamed Silva, user id mohamed_silva_9265."
+SPLIT_BOOKING = {
+    "user_id": "mohamed_silva_9265",
+    "origin": "JFK",
+    "destination": "SFO",
+    "flight_type": "round_trip",
+    "cabin": "business",
+    "flights": [
+        {"flight_number": "HAT023", "date": "2024-05-26"},
+        {"flight_number": "HAT204", "date": "2024-05-28"},
+        {"flight_number": "HAT100", "date": "2024-05-28"},
+    ],
+    "passengers": [
+        {"first_name": "Mohamed", "last_name": "Silva", "dob": "1960-11-26"},
+        {"first_name": "Raj", "last_name": "Sanchez", "dob": "1986-09-12"},
+        {"first_name": "Liam", "last_name": "Wilson", "dob": "1980-03-27"},
+    ],
+    "payment_methods": [
+        {"payment_id": "certificate_3765853", "amount": 500},
+        {"payment_id": "gift_card_8020792", "amount": 198},
+        {"payment_id": "gift_card_6136092", "amount": 129},
+        {"payment_id": "credit_card_2198526", "amount": 1786},
+    ],
+    "total_baggages": 0,
+    "nonfree_baggages": 0,
+    "insurance": "no",
+}
+
+
+def test_cancel_and_rebook_lets_a_change_be_paid_with_several_methods():
+    """τ² train task 14 (failure pattern 5): the change tool takes one payment method, so the
+    route is cancel K1NW8N (Cancellations) and book again with four methods (Booking). The
+    guardrails let every step through: identity, confirmation, payment rules, the approval."""
+    s = Live(
+        [
+            route_to("booking"),
+            user("mohamed_silva_9265"),
+            lookup("K1NW8N"),
+            AIMessage(
+                "A flight change takes one payment method. To use your certificate and gift "
+                "cards, I can cancel reservation K1NW8N (refund $567 to the original payment) "
+                "and book the new business trip. Shall I cancel K1NW8N?"
+            ),
+            handoff("cancellations", "cancel K1NW8N, then book JFK-SFO business again", "h1"),
+            tool_call("cancel_reservation", {"reservation_id": "K1NW8N"}, "c1"),
+            handoff("booking", "book JFK-SFO business with certificate and gift cards", "h2"),
+            AIMessage(
+                "K1NW8N is cancelled. I will book reservation JFK to SFO round trip in business "
+                "(HAT023 on May 26, HAT204 and HAT100 on May 28) for 3 passengers, no bags, no "
+                "insurance, total $2,613: certificate_3765853 $500, gift_card_8020792 $198, "
+                "gift_card_6136092 $129 and credit_card_2198526 $1,786. Shall I book it?"
+            ),
+            tool_call("book_reservation", SPLIT_BOOKING, "b1"),
+            AIMessage("Booked."),
+        ],
+        approver=lambda r: {"approved": True, "reviewer": "t"},
+    )
+    s.say(f"{SILVA} Switch K1NW8N to business, paid with my certificates and gift cards.")
+    s.say("Yes, cancel K1NW8N.")
+    assert s.say("Yes, book it.") == {"kind": "reply", "text": "Booked."}
+    assert [n for n in s.executed if n in ("cancel_reservation", "book_reservation")] == [
+        "cancel_reservation",
+        "book_reservation",
+    ]
+    assert not [r for r in s.tool_results() if r.startswith("BLOCKED")]

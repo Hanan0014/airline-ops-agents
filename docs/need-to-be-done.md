@@ -181,7 +181,7 @@ blocks and the agent must transfer.
 From the top 5 failure patterns in `docs/failure-log.md`. These change the agent, so do them before
 the code is frozen for the final run (T-404).
 
-**a) The confirmation gate also stops correct writes.** In replay, P-02 stops 13 bad writes, and
+**a) The confirmation gate also stops correct writes.** ✅ Decided 2026-12-09: **A, keep as is.** In replay, P-02 stops 13 bad writes, and
 also 2 of the 6 writes in passing trials (tasks 12 and 33): the agent said "your reservation"
 instead of its id. The agent then has to summarise again (one more turn; the simulated customer
 may get confused).
@@ -192,7 +192,7 @@ may get confused).
 | B. Accept the reservation's route (e.g. "IAH to DEN") instead of its id | passes tasks 12 and 33 | a summary could name the wrong trip of the same route |
 | C. Accept "your reservation" when only one reservation was looked up | passes when there is no ambiguity | weaker for customers with several trips |
 
-**b) Prompt and tool fixes for patterns 3–5 (not done, can't be measured without an LLM).**
+**b) Prompt and tool fixes for patterns 3–5.** ✅ Decided 2026-12-09: **A.** Patterns 4 and 5 are done (booking prompt, `agents/booking.py`; scripted test of the K1NW8N cancel-and-rebook route). Pattern 3 (`rank_flights`) stays open. All are measured by the T-405 re-run (§1).
 
 | Pattern | Proposed fix | Size |
 |---|---|---|

@@ -66,3 +66,14 @@ def test_real_tau2_policy_has_every_configured_section():
     booking = policy_for("booking", policy)
     assert "## Book flight" in booking and "## Cancel flight" not in booking
     assert len(booking) < 0.8 * len(policy)
+
+
+def test_booking_prompt_says_what_is_allowed():
+    """Failure patterns 4 and 5 (T-405): the baseline refused allowed requests (cabin upgrade on
+    basic economy, replacing a passenger) and transferred instead of cancelling and rebooking."""
+    from airline_agents.agents.booking import booking_prompt
+
+    text = booking_prompt("# policy").lower()
+    assert "basic economy" in text and "cabin" in text
+    assert "passenger" in text and "number of passengers" in text
+    assert "cancel" in text and "several payment methods" in text
