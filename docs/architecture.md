@@ -256,7 +256,7 @@ src/airline_agents/
 |---|---|
 | **Single agent with all tools** | Kept as **Experiment 1** (the baseline). Simple, but every write tool is always available and the whole policy is in one prompt. |
 | **Supervisor that re-routes every turn** | Extra LLM call per turn (cost, latency, free-tier quota) and context churn. We route once and use handoffs. |
-| **Swarm (agents hand off freely, no coordinator)** | Harder to reason about and trace; first-turn routing gets mixed into a specialist prompt. Our handoffs are swarm-like but bounded (max 3, no ping-pong). |
+| **Swarm (agents hand off freely, no coordinator)** | Harder to reason about and trace; first-turn routing gets mixed into a specialist prompt. Our handoffs are swarm-like but bounded (at most 2 per customer turn, no ping-pong). |
 | **Plan-and-execute (planner writes a full plan, executor runs it)** | Customer conversations are interactive — requirements arrive turn by turn; a fixed upfront plan breaks. (Multi-action plan *checking* is kept as a stretch guardrail, T-305.) |
 | **Guardrails in the prompt only** | Anti-goal: the LLM is never the last line of defence. Week 0 run: all 3 failures were writes the prompt said not to do. |
 | **More specialists (Disruption, Baggage, …)** | τ² has no tasks for them; more handoffs = more failure points. Disruption is post-MVP. |
