@@ -8,47 +8,21 @@ Decision record: [decisions/002-architecture.md](decisions/002-architecture.md).
 ## 1. Big picture
 
 ```mermaid
-flowchart TB
-    subgraph IN[Inputs]
-        CUST[Customer message]
-    end
-
-    subgraph AG[Agent graph · LangGraph]
-        CO[Coordinator<br/>route only · no write tools]
-        BK[Booking & Changes<br/>ReAct]
-        CX[Cancellations & Compensation<br/>ReAct]
-        CO -->|route| BK
-        CO -->|route| CX
-        BK <-->|handoff + context| CX
-    end
-
-    subgraph GR[Guardrail pipeline · deterministic code]
-        G[permissions → identity & ownership → lookup-before-write →<br/>policy engine → payment rules → limits → confirmation gate → fraud signals]
-    end
-
-    subgraph HITL[Human approval]
-        AP[Live: interrupt + Postgres + approval API<br/>Eval: scripted reviewer]
-    end
-
-    subgraph EX[Tool execution]
-        T2[Eval: τ²-bench orchestrator runs the tool]
-        BE[Live: AirlineBackend → Tau2Adapter / real API later]
-    end
-
-    CUST --> CO
-    BK -->|proposed tool call| G
-    CX -->|proposed tool call| G
-    G -->|ALLOW| EX
-    G -->|NEEDS_APPROVAL| AP
-    AP -->|approved| EX
-    G -->|BLOCK + reason| BK & CX
-    EX -->|tool result| BK & CX
-
-    LF[(Langfuse traces)]
-    PG[(Postgres: checkpoints · approvals · audit log)]
-    AG -.-> LF
-    GR -.-> LF & PG
-    HITL -.-> PG
+flowchart LR
+    C[Customer<br/>or τ² user sim] -->|message| CT[Customer turn<br/>input checks · identity re-check<br/>reply masked on the way out]
+    CT -->|first turn| CO[Coordinator<br/>routes once · no writes]
+    CT -.->|later turns| BK & CX
+    CO -->|route_to| BK[Booking & Changes<br/>ReAct]
+    CO -->|route_to| CX[Cancellations & Compensation<br/>ReAct]
+    BK <-->|handoff_to · max 2 per turn| CX
+    BK & CX -->|tool call| T{{Tools node · guardrails in code<br/>permission → arguments → identity → plan order →<br/>payments → lookup → policy → money → input → fraud → confirmation}}
+    T -->|result or BLOCK reason| BK & CX
+    T -->|ALLOW| BE[Airline backend<br/>Tau2Adapter, one call at a time · τ² in evals]
+    T -->|NEEDS_APPROVAL| AP[Human approval<br/>interrupt → approvals table →<br/>API or Telegram · 15 min timeout]
+    AP -->|approve / edit: resume| BE
+    T -.->|ledger · idempotency keys · audit| PG[(Postgres · two connection pools<br/>checkpoints · approvals · money ledger ·<br/>idempotency keys · audit log)]
+    AP -.-> PG
+    CO & BK & CX & T -.->|traces| LF[(Langfuse)]
 ```
 
 **Rule of the whole design:** the LLM *proposes*, code *decides*. No write reaches the airline system without passing the guardrail pipeline.
@@ -59,13 +33,13 @@ flowchart TB
 
 | Agent | Job | Tools it can call | Policy sections in its prompt |
 |---|---|---|---|
-| **Coordinator** | Understand the request, pick a specialist, re-route on handoff | `route_to(agent, reason)` (internal), `transfer_to_human_agents` | Domain basics + "what each specialist handles" |
+| **Coordinator** | Understand the request, pick a specialist (or a human) | `route_to(agent, reason, context)` (internal; `human` transfers) | Domain basics + "what each specialist handles" |
 | **Booking & Changes** | Book, change flights/cabin, add bags, update passengers | reads + `book_reservation`, `update_reservation_flights`, `update_reservation_baggages`, `update_reservation_passengers`, `handoff_to` (internal) | Domain basics, Book flight, Modify flight |
 | **Cancellations & Compensation** | Cancel eligibility + cancel, compensation decisions | reads + `cancel_reservation`, `send_certificate`, `handoff_to` (internal) | Domain basics, Cancel flight, Refunds & compensation |
 | *Baseline (Exp 1 only)* | Everything | all 14 tools | Full policy |
 
 Shared read tools for both specialists: `get_user_details`, `get_reservation_details`, `get_flight_status`, `search_direct_flight`, `search_onestop_flight`, `list_all_airports`, `calculate`, `transfer_to_human_agents`.
-`route_to` and `handoff_to` are **internal** tools: handled inside our graph, never sent to τ²-bench.
+`route_to`, `handoff_to` and `submit_plan` are **internal** tools: handled inside our graph, never sent to τ²-bench. `submit_plan` (T-305) is offered to both specialists only when the guardrails are on.
 
 **Why split the policy:** each specialist's prompt holds only the rules it needs (~40–60% of the policy), so the model has less to ignore. The full rule set still applies in code (policy engine), whatever the prompt says.
 
@@ -90,7 +64,7 @@ stateDiagram-v2
     Human --> [*]
 ```
 
-- The coordinator runs **once** at the start (and again only if a specialist hands back with "out of my scope").
+- The coordinator runs **once**, until it has routed; specialists hand off to each other, never back to it.
 - After routing, the chosen specialist stays **active** for the following turns — no extra routing LLM call per turn, no context loss.
 - A specialist that meets a request outside its tools calls `handoff_to(other, reason)`. The graph switches the active agent **within the same turn**; the customer just sees the conversation continue.
 - **Loop protection:** max 2 specialist handoffs per customer message (`MAX_HANDOFFS_PER_TURN`); a further handoff is refused and the agent must answer or transfer to a human.
@@ -98,16 +72,15 @@ stateDiagram-v2
 ### Shared state vs private state
 
 ```
-SharedState (one per conversation)                    Private per specialist
-├─ transcript          customer ↔ agent messages      ├─ its own LLM messages
-├─ active_agent / handoff_history                     │  (its tool calls + results)
-├─ verified_user_id / verification_attempts           └─ step counter
-├─ facts               user + reservations already looked up (tool results)
-├─ pending_action      proposed write awaiting confirmation / approval
-├─ confirmed_action    what the customer said "yes" to
-├─ guardrail_log       every decision with rule id
-├─ fraud_signals
-└─ counters            steps, tool calls, money moved
+SharedState (one per conversation; LangGraph checkpoint)
+├─ messages              full transcript; each specialist sees the customer turns + its own tool calls
+├─ active_agent · handoff_history · handoffs_this_turn
+├─ facts                 tool results the guardrails trust: users, reservations, flights, done writes (+ payouts)
+├─ identity              verified user, how (name / reservation code), failed attempts
+├─ input_risk · fraud_signals
+├─ plan                  approved submit_plan steps and the next one (T-305)
+├─ guardrail_log         every decision with rule id (→ audit log, Langfuse)
+└─ steps_this_turn · tool_calls_total · handed_off · llm_usage
 ```
 
 - On handoff the new specialist gets: the **transcript** + a `HandoffContext` (verified user, reservation ids, actions done, open request) + the **facts** already looked up. It does **not** get the other agent's raw tool-call history (different tools; some providers reject unknown function calls in history).
@@ -119,20 +92,23 @@ SharedState (one per conversation)                    Private per specialist
 
 ```mermaid
 flowchart TD
-    A[Input: customer message or tool result] --> B[LLM step<br/>specialist prompt + history + its tools]
-    B -->|text reply| R[Reply filter: mask PII] --> OUT1[Send to customer · end of turn]
-    B -->|internal tool: handoff_to / route_to| H[Switch active agent] --> B2[New specialist continues same turn]
-    B -->|internal tool: submit_plan| PL[Plan check on simulated state<br/>approved plan kept in state] --> B
-    B -->|read tool| X[Execute]
-    B -->|write tool| G{Guardrail pipeline}
+    A[Input: customer message or tool result] --> L{Loop limits<br/>15 steps per turn · 40 tool calls}
+    L -->|over| HU[transfer_to_human_agents]
+    L --> B[LLM step<br/>specialist prompt + its view of the history + its tools]
+    B -->|text reply| R[Customer turn: mask PII] --> OUT1[Send to customer · end of turn]
+    B -->|handoff_to| H[Switch active agent] --> B2[Other specialist continues the same turn]
+    B -->|submit_plan| PL[Plan check on simulated state<br/>approved plan kept in state] --> B
+    B -->|tool call| P{Permission · arguments · identity}
+    P -->|refused| FB0[Error or BLOCK as the tool result] --> B
+    P -->|read| X[Execute]
+    P -->|write| G{Plan order + check_write}
     G -->|ALLOW| X
-    G -->|BLOCK| FB[Synthetic tool result:<br/>'BLOCKED by P-32: ... explain to customer, do not retry'] --> B
+    G -->|BLOCK| FB[Tool result:<br/>'BLOCKED by P-32: ... explain to customer, do not retry'] --> B
     G -->|NEEDS_APPROVAL| AP{Approval}
     AP -->|approve / edit| X
-    AP -->|reject| FB2[Synthetic result: 'Rejected by reviewer: reason'] --> B
-    AP -->|no decision in APPROVAL_TIMEOUT_MINUTES| FB3[Synthetic result: no write,<br/>fixed follow-up message, case flagged] --> B
-    X --> OUT2[Tool result] --> F[Update facts / verification] --> B
-    B -->|step limit 15 or tool limit 40| HU[transfer_to_human_agents]
+    AP -->|reject| FB2[Tool result: 'Rejected by reviewer: reason'] --> B
+    AP -->|no decision in APPROVAL_TIMEOUT_MINUTES| FB3[Tool result: no write,<br/>fixed follow-up message, case flagged] --> B
+    X --> OUT2[Tool result] --> F[Update facts / verification · record payout] --> B
 ```
 
 - **One tool call per message** (τ² policy). If the model returns several, only the first is used and the model is told.
@@ -168,13 +144,15 @@ Every check emits a Langfuse span and an audit-log row with rule id and reason (
 
 The same LangGraph graph runs in two places. Only **who executes tools** and **who approves** changes.
 
-| | **Eval runtime** (τ²-bench) | **Live runtime** (CLI chat / API / demo) |
+| | **Eval runtime** (τ²-bench) | **Live runtime** (approval service) |
 |---|---|---|
-| Customer | τ² simulated customer | You (CLI) or API client |
-| Who runs tools | **τ² orchestrator** — our graph *returns* the tool call, τ² executes it and sends the result back next turn | **Our tool executor** → `AirlineBackend` (`Tau2Adapter` on a copy of the τ² DB; real airline API later) |
-| Approval | **Scripted reviewer** decides immediately from ground-truth policy (T-309) | **LangGraph `interrupt()`** + Postgres checkpointer + approval API (T-306); unanswered approvals time out to a safe no (T-308) |
-| State between turns | In-memory checkpointer, thread id kept in the τ² agent state | Postgres checkpointer (survives restarts) |
-| Entry point | `scripts/run_tau2.py` registers `airline_ops` / `airline_ops_baseline`, then calls τ²-bench in-process | `scripts/chat.py`, `uvicorn airline_agents.hitl.api:app` |
+| Customer | τ² simulated customer | `LiveRuntime.start/send` (library calls; no customer endpoint yet) |
+| Who runs tools | **τ² orchestrator** — our graph *returns* the tool call, τ² executes it and sends the result back next turn | **The tools node** → `AirlineBackend` (`Tau2Adapter` on a copy of the τ² DB, one call at a time; real airline API later) |
+| Approval | Auto-approve, or the **scripted reviewer** deciding from ground truth (T-309) | **LangGraph `interrupt()`** + approvals table + API or Telegram (T-306/307); unanswered approvals time out to a safe no (T-308); failed saves and resumes are recovered |
+| State between turns | In-memory checkpointer, thread id kept in the τ² agent state | Postgres checkpointer on a connection pool (survives restarts and dropped connections) |
+| Money ledger (LIM-03) | none: trials are separate simulations | Postgres, under the payout lock |
+| Idempotency keys · audit log | in memory · JSONL if `AUDIT_LOG` is set | Postgres · Postgres `audit_log`, written after every run |
+| Entry point | `scripts/run_tau2.py` (via `evals/run_eval.py`) registers `airline_ops_baseline` / `airline_ops` / `airline_ops_guarded`, then runs τ²-bench in-process | `uv run uvicorn --factory airline_agents.hitl.api:create_app_from_env` |
 
 ### How the graph fits τ²-bench's turn-by-turn interface
 
@@ -226,24 +204,26 @@ Same LLM wrapper, same prompts library, same tracing — so differences in the r
 
 ```
 src/airline_agents/
-  config.py · llm.py              model per role from .env (done)
-  tools/                          AirlineBackend protocol, models, risk tiers, registry, Tau2Adapter   T-101/102
+  config.py · llm.py              model per role from .env
+  db.py                           Postgres connection pools for the live runtime
+  tools/                          AirlineBackend protocol, models, risk tiers, registry, Tau2Adapter
   agents/
-    state.py                      SharedState, HandoffContext, facts                                 T-201
-    prompts.py                    policy sections per agent                                          T-202/303
-    specialist.py                 generic ReAct specialist node (LLM step, one tool call)            T-103
-    coordinator.py · booking.py · cancellations.py · baseline.py                                     T-103/201/202/303
-    graph.py                      builds the graph for each experiment                               T-201/404
+    graph.py                      builds the multi-agent graph (guardrails on/off)
+    coordinator.py · handoff.py   routing (route_to) and specialist handoffs (handoff_to)
+    specialist.py                 generic ReAct step, loop limits, each agent's view of the history
+    booking.py · cancellations.py · baseline.py · prompts.py · roles.py
+    nodes.py                      customer turn and tools node (checks 1–4, approvals, execution)
+    state.py                      SharedState
   guardrails/
-    pipeline.py                   runs checks 1–8 in order → Decision                                T-204
-    permissions.py · identity.py · policy_engine.py · payments.py · limits.py · fraud.py             T-203/204/205/209
+    pipeline.py                   check_write: checks 5–11 in order → Decision
+    permissions · identity · payments · policy_engine · eligibility · limits · fraud ·
+    input_checks · confirmation · plan_check · idempotency · audit · output_mask · facts
   hitl/
-    reviewer.py                   ScriptedReviewer (eval) · approval store                           T-306/309
-    api.py                        FastAPI approval endpoints (live)                                  T-306
-  runtime/
-    tau2_agent.py                 HalfDuplexAgent wrapper + factory registration                     T-103
-    executor.py                   live tool executor via AirlineBackend                              T-102/306
-  observability/tracing.py        Langfuse spans + secret/PII masking                                T-104
+    runtime.py                    LiveRuntime: pauses, decisions, timeout and recovery sweep
+    approvals.py · api.py · telegram.py · scripted_reviewer.py
+  runtime/tau2_agent.py           τ² HalfDuplexAgent wrapper + registration
+  evals/                          metrics, reports, violations, escalation, tool accuracy
+  observability/                  Langfuse tracing, PII masking
 ```
 
 ---
@@ -277,6 +257,8 @@ src/airline_agents/
 |---|---|
 | Wrong routing | Routing accuracy measured (T-201); specialist can hand off |
 | Handoff loses context / re-asks | `HandoffContext` + shared facts; test for re-asked user id (T-304) |
-| Handoff ping-pong | Max 3, no A→B→A in one turn → human |
+| Handoff ping-pong | At most 2 handoffs per customer turn; a further one is refused |
 | Guardrails too strict (false blocks) | False-block rate measured on legit look-alike requests (T-207/T-403) |
 | Graph pause/resume bugs with τ² | Wrapper unit-tested with a fake orchestrator before real runs (T-103) |
+| Concurrent requests in the live service | Payout lock across the daily-limit check and the payout; one backend call at a time; atomic idempotency claims and approval decisions; pooled, checked connections |
+| Storage or backend failure around an approval | The checkpoint decides what a run waits for; a lost approval record is recreated, a decided but unresumed run is finished by the next message, a repeated decision or the sweep |

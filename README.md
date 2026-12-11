@@ -26,17 +26,17 @@ and the tool choice.
 
 ```mermaid
 flowchart LR
-    C[Customer] --> CO[Coordinator<br/>routes only]
+    C[Customer] --> CO[Coordinator<br/>routes once]
     CO --> BK[Booking & Changes<br/>ReAct agent]
     CO --> CX[Cancellations & Compensation<br/>ReAct agent]
     BK <-->|handoff + context built in code| CX
-    BK & CX -->|proposed tool call| G[Guardrail pipeline<br/>deterministic code]
-    G -->|ALLOW| T[Tool adapter<br/>τ² airline env / real API later]
-    G -->|NEEDS_APPROVAL| H[Human approval<br/>pause → approve / edit / reject → resume]
-    H -->|approved| T
+    BK & CX -->|proposed tool call| G[Tools node<br/>11 checks in deterministic code]
+    G -->|ALLOW| T[Airline backend<br/>τ² airline env / real API later]
+    G -->|NEEDS_APPROVAL| H[Human approval<br/>API or Telegram · 15 min timeout]
+    H -->|approve / edit| T
     G -->|BLOCK + reason| BK & CX
     T -->|result| BK & CX
-    G & H -.-> PG[(Postgres: checkpoints,<br/>approvals, audit log)]
+    G & H -.-> PG[(Postgres: checkpoints, approvals,<br/>money ledger, idempotency keys, audit log)]
     CO & BK & CX & G -.-> LF[(Langfuse traces)]
 ```
 
