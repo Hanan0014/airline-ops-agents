@@ -14,6 +14,10 @@ Timeout (T-308): `time_out_overdue` resolves every approval pending longer than 
 given a fixed message for the customer, and the case stays in the `timed_out` list for follow-up.
 A reviewer's decision that arrives later is refused (the approval is no longer pending).
 
+Audit (T-208): after every run the conversation's new guardrail decisions are written to the
+audit log. The log counts what it already has per conversation, so a restarted service neither
+repeats nor skips rows; an audit outage is logged and never stops the conversation.
+
 Recovery: the decision is stored before the run resumes. If the resume fails (backend or
 database down), the run still waits on the approval; the customer's next message, the reviewer
 deciding again, or the sweep (`resume_stuck`) finishes it with the stored decision. A stored
@@ -31,6 +35,7 @@ from typing import Any, Protocol
 from langgraph.types import Command
 
 from airline_agents.agents.baseline import start_input
+from airline_agents.guardrails.audit import AuditLog, audit_rows
 from airline_agents.hitl.approvals import (
     STATUS,
     AlreadyDecided,
@@ -87,11 +92,13 @@ class LiveRuntime:
         approvals: ApprovalStore,
         clock: Clock = time.time,
         listeners: Sequence[ApprovalListener] = (),
+        audit: AuditLog | None = None,
     ) -> None:
         self.graph = graph
         self.approvals = approvals
         self.clock = clock
         self.listeners = list(listeners)
+        self.audit = audit
 
     @staticmethod
     def _config(thread_id: str) -> dict[str, Any]:
@@ -206,6 +213,7 @@ class LiveRuntime:
         return latest
 
     def _advance(self, thread_id: str, out: dict[str, Any]) -> dict[str, Any]:
+        self._write_audit(thread_id)
         [pause] = out["__interrupt__"]
         value = pause.value
         if value.get("kind") == "approval":
@@ -216,6 +224,18 @@ class LiveRuntime:
         record = self.approvals.create(thread_id, request)
         self._tell("approval_created", record)
         return record
+
+    def _write_audit(self, thread_id: str) -> None:
+        """The run's guardrail decisions not yet in the audit log (read from the checkpoint)."""
+        if self.audit is None:
+            return
+        try:
+            log_ = self.graph.get_state(self._config(thread_id)).values.get("guardrail_log") or []
+            new = log_[self.audit.count_for(thread_id) :]
+            if new:
+                self.audit.write(audit_rows(new, conversation_id=thread_id))
+        except Exception:  # the next run writes what this one could not
+            log.exception("audit log write failed for thread %s", thread_id)
 
     def _tell(self, event: str, record: ApprovalRecord) -> None:
         for listener in self.listeners:
@@ -242,11 +262,12 @@ def build_live_runtime(
     policy: str | None = None,
     run_tool: Any = None,
 ) -> LiveRuntime:
-    """The guarded multi-agent graph on Postgres: checkpoints, approvals, money ledger and
-    idempotency keys all in DATABASE_URL; tools run on a copy of the τ² airline DB."""
+    """The guarded multi-agent graph on Postgres: checkpoints, approvals, money ledger,
+    idempotency keys and audit log all in DATABASE_URL; tools run on a copy of the τ² airline DB."""
     from airline_agents.agents.baseline import backend_tool_runner
     from airline_agents.agents.graph import build_multiagent_graph
     from airline_agents.db import connection_pool
+    from airline_agents.guardrails.audit import PostgresAuditLog
     from airline_agents.guardrails.idempotency import PostgresIdempotencyStore
     from airline_agents.guardrails.limits import PostgresLedger
     from airline_agents.hitl.approvals import PostgresApprovalStore
@@ -268,4 +289,6 @@ def build_live_runtime(
         ledger=PostgresLedger(dsn, pool=stores),
         idempotency=PostgresIdempotencyStore(dsn, pool=stores),
     )
-    return LiveRuntime(graph, PostgresApprovalStore(dsn, pool=stores))
+    return LiveRuntime(
+        graph, PostgresApprovalStore(dsn, pool=stores), audit=PostgresAuditLog(dsn, pool=stores)
+    )

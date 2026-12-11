@@ -71,6 +71,10 @@ class AuditLog(Protocol):
 
     def rows(self) -> list[AuditRow]: ...
 
+    def count_for(self, conversation_id: str) -> int:
+        """Rows already written for the conversation: where the next write starts."""
+        ...
+
 
 class InMemoryAuditLog:
     def __init__(self) -> None:
@@ -81,6 +85,9 @@ class InMemoryAuditLog:
 
     def rows(self) -> list[AuditRow]:
         return list(self._rows)
+
+    def count_for(self, conversation_id: str) -> int:
+        return sum(r.conversation_id == conversation_id for r in self._rows)
 
 
 class JsonlAuditLog:
@@ -102,6 +109,9 @@ class JsonlAuditLog:
             return []
         lines = self.path.read_text(encoding="utf-8").splitlines()
         return [AuditRow(**json.loads(line)) for line in lines if line.strip()]
+
+    def count_for(self, conversation_id: str) -> int:
+        return sum(r.conversation_id == conversation_id for r in self.rows())
 
 
 class PostgresAuditLog:
@@ -166,6 +176,13 @@ class PostgresAuditLog:
                 "args::text, trace_id, created_at::text FROM audit_log ORDER BY id"
             ).fetchall()
         return [AuditRow(*row) for row in fetched]
+
+    def count_for(self, conversation_id: str) -> int:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT count(*) FROM audit_log WHERE conversation_id = %s", (conversation_id,)
+            ).fetchone()
+        return int(row[0])
 
 
 def audit_log_from_env() -> AuditLog | None:

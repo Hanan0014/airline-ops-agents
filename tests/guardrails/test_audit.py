@@ -121,3 +121,16 @@ def test_postgres_audit_log_round_trip():
     log.write(audit_rows([BLOCK, ALLOW], conversation_id=conversation))
     rows = [r for r in log.rows() if r.conversation_id == conversation]
     assert [r.outcome for r in rows] == ["BLOCK", "ALLOW"]
+
+
+def test_postgres_audit_log_counts_rows_per_conversation():
+    dsn = _postgres_dsn()
+    if dsn is None:
+        pytest.skip("project Postgres not running (docker compose up -d postgres)")
+    import uuid
+
+    log = PostgresAuditLog(dsn)
+    conversation = f"count-{uuid.uuid4().hex[:8]}"
+    assert log.count_for(conversation) == 0
+    log.write(audit_rows([BLOCK, ALLOW, ALLOW], conversation_id=conversation))
+    assert log.count_for(conversation) == 3
