@@ -99,6 +99,7 @@ class LiveRuntime:
         self.clock = clock
         self.listeners = list(listeners)
         self.audit = audit
+        self._settled: set[int] = set()  # decided approvals whose run has moved on
 
     @staticmethod
     def _config(thread_id: str) -> dict[str, Any]:
@@ -155,12 +156,18 @@ class LiveRuntime:
     def resume_stuck(self, since: float) -> list[tuple[ApprovalRecord, dict[str, Any]]]:
         """Finish runs whose approval was decided at or after `since` but did not resume."""
         finished = []
-        for record in self.approvals.decided_since(since):
+        recent = self.approvals.decided_since(since)
+        self._settled &= {r.id for r in recent}  # forget what left the window
+        for record in recent:
+            if record.id in self._settled:
+                continue
             pause = self.current(record.thread_id)
             if pause is None or pause.get("kind") != "approval" or not _belongs(record, pause):
+                self._settled.add(record.id)  # its run moved on; a run never returns to it
                 continue
             try:
                 finished.append((record, self._resume(record)))
+                self._settled.add(record.id)
             except Exception:  # still failing: the next sweep tries again
                 log.exception("approval %s could not be resumed", record.id)
         return finished

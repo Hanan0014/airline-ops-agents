@@ -150,3 +150,19 @@ def test_an_older_decision_is_never_reused_for_a_new_pause():
     reply = runtime.send("t1", "hello?")
     assert reply["kind"] == "pending_approval"  # held for a reviewer, not approved by the old one
     assert reply["approval_id"] != older.id
+
+
+def test_the_sweep_checks_each_settled_decision_only_once():
+    """Decisions whose run finished are not re-read on every sweep (one checkpoint read each)."""
+    runtime = runtime_with(InMemoryApprovalStore())
+    runtime.start("t1")
+    runtime.send("t1", INTRO)
+    approval_id = runtime.send("t1", "yes")["approval_id"]
+    runtime.decide(approval_id, "approve", reviewer="r")  # resumed fine: settled
+
+    reads: list[str] = []
+    current = runtime.current
+    runtime.current = lambda thread_id: reads.append(thread_id) or current(thread_id)
+    assert runtime.resume_stuck(since=0) == []
+    assert runtime.resume_stuck(since=0) == []
+    assert reads == ["t1"]  # read by the first sweep only
