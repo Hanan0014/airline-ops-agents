@@ -51,9 +51,9 @@ def looked_up():
     ]
 
 
-def conversation(after_yes, *, plan=(CANCEL_V5, CANCEL_II), **kw):
+def conversation(after_yes, *, plan=(CANCEL_V5, CANCEL_II), approver=approve, **kw):
     replies = [*looked_up(), submit(list(plan)), AIMessage(SUMMARY), *after_yes]
-    s = Live(replies, approver=approve, **kw)
+    s = Live(replies, approver=approver, **kw)
     assert s.say(HELLO) == {"kind": "reply", "text": SUMMARY}
     return s
 
@@ -101,6 +101,19 @@ def test_a_write_outside_the_plan_is_blocked():
 
 
 # ---------------------------------------------------------------- refused, replaced, cleared
+
+
+def test_a_step_the_reviewer_rejects_or_lets_time_out_drops_the_plan():
+    """The plan cannot finish, so it must not hold every other write behind PLAN-02."""
+    for decision in ("reject", "timed_out"):
+        s = conversation(
+            [cancel("V5XFMY", "c1"), AIMessage("Sorry.")],
+            approver=lambda request, d=decision: {"decision": d, "reviewer": "r", "reason": "no"},
+        )
+        s.say("yes")
+        assert "cancel_reservation" not in s.executed
+        assert s.state.get("plan") is None, decision
+        assert "plan was dropped" in s.tool_results()[-1]
 
 
 def test_a_blocked_plan_is_not_stored_and_nothing_runs():

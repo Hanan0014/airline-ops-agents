@@ -250,25 +250,30 @@ def make_tools_node(
                 if choice == "timed_out":
                     review["follow_up"] = True  # nobody decided: a person must follow up
                 events.append(review)
+
+                def halted(text: str) -> dict[str, Any]:
+                    # A planned step that will not run: the rest of the plan cannot follow.
+                    if planned:
+                        extra["plan"] = None
+                        text += " The plan was dropped: do not make its remaining calls."
+                    return answer(text, events)
+
                 if choice == "timed_out":
-                    return answer(
+                    return halted(
                         "No reviewer decided in time; nothing was done and the case is flagged "
-                        f'for follow-up. Tell the customer exactly: "{TIMEOUT_TEXT}"',
-                        events,
+                        f'for follow-up. Tell the customer exactly: "{TIMEOUT_TEXT}"'
                     )
                 if choice == "reject":
-                    return answer(
+                    return halted(
                         f"Rejected by reviewer: {review['reason'] or 'no reason given'}. Tell the "
-                        "customer; do not retry the same call.",
-                        events,
+                        "customer; do not retry the same call."
                     )
                 if choice == "edit":
                     edited = verdict_.get("edited_args")
                     if not isinstance(edited, dict) or not edited:
-                        return answer(
+                        return halted(
                             "Error: the reviewer's edit had no arguments; nothing was done. Tell "
-                            "the customer a colleague will follow up.",
-                            events,
+                            "the customer a colleague will follow up."
                         )
                     args = edited
                     # Hard rules still apply to what the reviewer wrote; the reviewer's own
@@ -287,7 +292,7 @@ def make_tools_node(
                     )
                     events.append(recheck.as_event("policy", agent, name))
                     if recheck.blocked:
-                        return answer(blocked_text(recheck), events)
+                        return halted(blocked_text(recheck))
                     note = (
                         f"Approved with changes by the reviewer ({review['reason']}); executed "
                         f"as changed by the reviewer with {json.dumps(args)}. Tell the customer "
