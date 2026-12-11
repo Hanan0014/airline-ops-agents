@@ -50,8 +50,15 @@ def make_booking_node(
     limits: Limits = DEFAULT_LIMITS,
     note: str = "",
     handoff_targets: Sequence[str] = (),
+    extra_schemas: Sequence[dict[str, Any]] = (),
 ) -> Callable[[dict[str, Any]], dict[str, Any]]:
     prompt = booking_prompt(policy, note)
     return make_specialist_node(
-        model, tools_for(NAME), prompt, limits, name=NAME, handoff_targets=handoff_targets
+        model,
+        tools_for(NAME),
+        prompt,
+        limits,
+        name=NAME,
+        handoff_targets=handoff_targets,
+        extra_schemas=extra_schemas,
     )

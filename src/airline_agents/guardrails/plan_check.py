@@ -156,3 +156,86 @@ def _simulated_result(tool: str, args: dict[str, Any], facts: Facts) -> str:
     else:  # send_certificate: only recorded as done
         return "planned"
     return json.dumps(result)
+
+
+# ---------------------------------------------------------------- the agent-facing tool
+
+
+def plan_schema() -> dict[str, Any]:
+    """`submit_plan`, offered to the specialists in the guarded graph only."""
+    return {
+        "type": "function",
+        "function": {
+            "name": PLAN_TOOL,
+            "description": (
+                "Before a change that needs two or more writes that depend on each other (for "
+                "example cancel and book again, or change a flight and then send compensation), "
+                "submit every write in order. The plan is checked as a whole; nothing runs. If "
+                "it is approved, make exactly these calls in this order after the customer's "
+                "yes. An empty list drops the current plan."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "steps": {
+                        "type": "array",
+                        "description": "The writes in order, with the exact arguments.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "tool": {"type": "string", "description": "A write tool."},
+                                "args": {"type": "object", "description": "Its arguments."},
+                            },
+                            "required": ["tool", "args"],
+                        },
+                    }
+                },
+                "required": ["steps"],
+            },
+        },
+    }
+
+
+def approved_text(result: PlanResult) -> str:
+    lines = [
+        f"{n}. {s['tool']} {json.dumps(s['args'], sort_keys=True)}"
+        for n, s in enumerate(result.steps, 1)
+    ]
+    review = ""
+    if result.approvals:
+        listed = ", ".join(f"step {n} ({rule})" for n, rule in result.approvals)
+        review = f" These steps will also need a reviewer when they run: {listed}."
+    return (
+        f"Plan approved ({len(lines)} steps): {'; '.join(lines)}.{review} Summarise the whole "
+        "plan to the customer and get an explicit yes, then make exactly these calls in this "
+        "order. Any other write is blocked until the plan is done; submit a new plan (or an "
+        "empty one) to change it."
+    )
+
+
+def blocked_plan_text(result: PlanResult) -> str:
+    rule, reason = result.decision.rule_id, result.decision.reason
+    return (
+        f"Plan BLOCKED by {rule}: {reason} Nothing was done. Do not start any of these steps; "
+        "explain to the customer what cannot be done."
+    )
+
+
+def is_next_step(plan: dict[str, Any], tool: str, args: dict[str, Any]) -> bool:
+    step = plan["steps"][plan["next"]]
+    return step["tool"] == tool and step["args"] == args
+
+
+def not_next_text(plan: dict[str, Any]) -> str:
+    step = plan["steps"][plan["next"]]
+    return (
+        f"BLOCKED by PLAN-02: this is not the next step of the approved plan (step "
+        f"{plan['next'] + 1}: {step['tool']} {json.dumps(step['args'], sort_keys=True)}). "
+        "Finish the plan in order, or submit a new plan (or an empty one) first."
+    )
+
+
+def advanced(plan: dict[str, Any]) -> dict[str, Any] | None:
+    """The plan after its next step ran; None once every step is done."""
+    following = plan["next"] + 1
+    return None if following >= len(plan["steps"]) else {**plan, "next": following}

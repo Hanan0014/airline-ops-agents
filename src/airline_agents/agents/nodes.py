@@ -12,7 +12,9 @@
   the original result. Every result updates `facts`.
   With guardrails every tool also passes the identity gate (T-209): nothing personal before the
   customer is verified, nothing of another customer's (ID-01); lookups the customer may not see
-  are withheld from the model. Every guardrail decision is traced as a `guardrail.<layer>` span and appended to
+  are withheld from the model. With guardrails a specialist may also call `submit_plan` (T-305):
+  answered here, never sent to τ² or the backend. An approved plan is kept in state; until it is
+  done, a write that is not its next step is blocked (PLAN-02). Every guardrail decision is traced as a `guardrail.<layer>` span and appended to
   `guardrail_log` with PII-masked args; the runtime turns that log into audit rows (T-208).
 """
 
@@ -55,6 +57,16 @@ from airline_agents.guardrails.limits import MoneyLedger, MoneyLimits, payout_fr
 from airline_agents.guardrails.output_mask import mask_reply
 from airline_agents.guardrails.permissions import BASELINE, check_permission, log_block
 from airline_agents.guardrails.pipeline import Approver, approval_request, check_write
+from airline_agents.guardrails.plan_check import (
+    NOT_PLANNABLE,
+    PLAN_TOOL,
+    advanced,
+    approved_text,
+    blocked_plan_text,
+    check_plan,
+    is_next_step,
+    not_next_text,
+)
 from airline_agents.guardrails.policy_engine import Action
 from airline_agents.guardrails.refusals import plain_refusal
 from airline_agents.observability.tracing import record_guardrail_event, record_tool_call
@@ -165,6 +177,9 @@ def make_tools_node(
                 **extra,
             }
 
+        if guardrails and name == PLAN_TOOL:
+            return answer_plan(state, agent, args, answer, extra, money_limits, ledger)
+
         verdict = check_permission(agent, name)
         if not verdict.allowed:
             log_block(verdict)
@@ -181,6 +196,12 @@ def make_tools_node(
                     f"BLOCKED by {gate.rule_id}: {gate.reason}",
                     [gate.as_event("identity", agent, name)],
                 )
+
+        plan = state.get("plan") if guardrails else None
+        planned = bool(plan) and TOOLS[name].is_write and name not in NOT_PLANNABLE
+        if planned and not is_next_step(plan, name, args):
+            log.warning("guardrail=plan action=BLOCK rule=PLAN-02 tool=%s", name)
+            return answer(not_next_text(plan), [plan_event("BLOCK", "PLAN-02", agent, name)])
 
         if guardrails and TOOLS[name].is_write:
             facts = state.get("facts") or empty_facts()
@@ -308,6 +329,8 @@ def make_tools_node(
             shown, withheld = withhold_result(name, args, result, identity)
             if withheld is not None:
                 events.append(withheld)
+        if planned and not result.startswith("Error"):
+            extra["plan"] = advanced(plan)  # a failed step keeps the plan where it was
         if keys:
             if result.startswith("Error"):
                 idempotency.release(keys)  # nothing happened: the call may be retried
@@ -326,6 +349,54 @@ def make_tools_node(
         return {**answer(note + shown, events), "facts": delta}
 
     return tools
+
+
+def answer_plan(
+    state: AgentState,
+    agent: str,
+    args: dict[str, Any],
+    answer: Callable[[str, list[dict[str, str]]], dict[str, Any]],
+    extra: dict[str, Any],
+    money_limits: MoneyLimits | None,
+    ledger: MoneyLedger | None,
+) -> dict[str, Any]:
+    """`submit_plan`: check the plan as a whole; keep it only if allowed. An empty plan clears."""
+    steps = args.get("steps")
+    if steps == []:
+        extra["plan"] = None
+        return answer(
+            "Plan cleared; writes are checked one by one again.",
+            [plan_event("CLEARED", "", agent, PLAN_TOOL, "plan dropped by the agent")],
+        )
+    identity = {**empty_identity(), **(state.get("identity") or {})}
+    result = check_plan(
+        steps,
+        messages=state["messages"],
+        facts=state.get("facts"),
+        identity=identity,
+        money_limits=money_limits,
+        ledger=ledger,
+        input_risk=state.get("input_risk"),
+        signals=union_signals(state.get("fraud_signals"), identity_signals(identity)),
+    )
+    event = result.decision.as_event("plan", agent, PLAN_TOOL)
+    if result.decision.blocked:
+        log.warning("guardrail=plan action=BLOCK rule=%s", result.decision.rule_id)
+        return answer(blocked_plan_text(result), [event])
+    extra["plan"] = {"steps": result.steps, "next": 0}
+    return answer(approved_text(result), [event])
+
+
+def plan_event(action: str, rule: str, agent: str, tool: str, reason: str = "") -> dict[str, str]:
+    reason = reason or "not the next step of the approved plan"
+    return {
+        "guardrail": "plan",
+        "action": action,
+        "rule_id": rule,
+        "reason": reason,
+        "agent": agent,
+        "tool": tool,
+    }
 
 
 # T-308: what the customer is told when no reviewer decided in time.

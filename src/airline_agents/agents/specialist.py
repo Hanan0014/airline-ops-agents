@@ -66,6 +66,7 @@ class AgentState(TypedDict, total=False):
     handoffs_this_turn: int  # specialist handoffs since the last customer message (T-304)
     tool_calls_total: int
     handed_off: bool
+    plan: dict[str, Any] | None  # approved multi-step plan: {"steps", "next"} (T-305)
 
 
 class ToolCallingModel(Protocol):
@@ -79,13 +80,16 @@ def make_specialist_node(
     limits: Limits = DEFAULT_LIMITS,
     name: str | None = None,
     handoff_targets: Sequence[str] = (),
+    extra_schemas: Sequence[dict[str, Any]] = (),
 ) -> Callable[[dict[str, Any]], dict[str, Any]]:
     """A specialist step. With a `name` (multi-agent graph) it tags its messages, sees only its
     own tool calls (`agent_view`) and gets the latest handoff note addressed to it. With
-    `handoff_targets` it may also call `handoff_to` (T-304), handled here, not by the tools node."""
+    `handoff_targets` it may also call `handoff_to` (T-304), handled here, not by the tools node. `extra_schemas` are internal tools the tools node answers
+    (`submit_plan` in the guarded graph, T-305)."""
     schemas = [openai_schema(spec) for spec in tools]
     if handoff_targets:
         schemas.append(handoff_schema(handoff_targets))
+    schemas += extra_schemas
     bound = model.bind_tools(schemas)
     system = SystemMessage(content=system_prompt)
 

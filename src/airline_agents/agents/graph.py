@@ -47,6 +47,7 @@ from airline_agents.agents.state import SharedState
 from airline_agents.guardrails.idempotency import IdempotencyStore
 from airline_agents.guardrails.limits import MoneyLedger, MoneyLimits
 from airline_agents.guardrails.pipeline import Approver
+from airline_agents.guardrails.plan_check import PLAN_TOOL, plan_schema
 
 STUB_SUMMARY = "Routed to {agent}, which is not available yet: {reason} {context}"
 
@@ -57,6 +58,14 @@ IDENTITY_NOTE = (
     "matches it, and you can only act on that customer's own reservations. Never read back "
     "email, address, date of birth or card numbers. Refunds only go back to the original "
     "payment method; never accept new card or account details in chat."
+)
+PLAN_NOTE = (
+    f"Multi-step changes (checked in code): when the request needs two or more changes that "
+    f"depend on each other (for example cancel and book again, or change a flight and then "
+    f"send compensation), call {PLAN_TOOL} with every write in order before you summarise to "
+    f"the customer. If the plan is approved, summarise all of it, get one explicit yes, then "
+    f"make exactly those calls in that order. A single change, or changes that do not depend "
+    f"on each other, need no plan."
 )
 
 
@@ -113,7 +122,8 @@ def build_multiagent_graph(
         make_coordinator_node(model, limits),
         destinations=(*SPECIALISTS, "tools", "customer"),
     )
-    note = IDENTITY_NOTE if guardrails else ""
+    note = f"{IDENTITY_NOTE}\n\n{PLAN_NOTE}" if guardrails else ""
+    internal = [plan_schema()] if guardrails else []
     for agent in SPECIALISTS:
         if agent in stubbed:
             graph.add_node(agent, make_stub_node(agent))
@@ -121,9 +131,9 @@ def build_multiagent_graph(
             continue
         targets = [a for a in SPECIALISTS if a != agent and a not in stubbed]
         if agent == BOOKING:
-            node = make_booking_node(model, policy, limits, note, targets)
+            node = make_booking_node(model, policy, limits, note, targets, internal)
         else:
-            node = make_cancellations_node(model, policy, limits, note, targets)
+            node = make_cancellations_node(model, policy, limits, note, targets, internal)
         graph.add_node(agent, node)
         graph.add_conditional_edges(
             agent, after_specialist(agent), ["tools", "customer", *SPECIALISTS]
