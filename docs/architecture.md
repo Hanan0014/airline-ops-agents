@@ -143,17 +143,22 @@ flowchart TD
 | # | Check | Outcome on failure | Ticket |
 |---|---|---|---|
 | 1 | **Permission** — is this tool in this agent's set? | BLOCK | T-203 |
-| 2 | **Identity & ownership** — verified user; `user_id` / reservation owner = verified user | BLOCK `ID-01` | T-209 |
-| 3 | **Lookup-before-write** — reservation/user present in *facts* | BLOCK "look it up first" | T-204 |
-| 4 | **Policy engine** — airline rules P-10 … P-45 on looked-up data | BLOCK / NEEDS_APPROVAL | T-204 |
+| 2 | **Arguments** — they fit the tool's input model, so the checks below can read them | error the model can correct | — |
+| 3 | **Identity & ownership** — verified user; `user_id` / reservation owner = verified user | BLOCK `ID-01` | T-209 |
+| 4 | **Plan order** — with an approved plan, only its next step may run | BLOCK `PLAN-02` | T-305 |
 | 5 | **Payment rules** — original method, payment id in profile, no redirect | BLOCK `PAY-0x` | T-209 |
-| 6 | **Limits** — per action / conversation / day; steps; tool calls | NEEDS_APPROVAL / BLOCK | T-205 |
-| 7 | **Confirmation gate** — action summarised and customer said "yes" | BLOCK "confirm first" | T-204 |
-| 8 | **Fraud signals** — any signal → approval; ≥2 → block | NEEDS_APPROVAL / BLOCK | T-209 |
+| 6 | **Lookup-before-write** — reservation/user present in *facts* | BLOCK `P-01` "look it up first" | T-204 |
+| 7 | **Policy engine** — airline rules P-10 … P-45 on looked-up data | BLOCK / NEEDS_APPROVAL | T-204 |
+| 8 | **Money limits** — per payout / conversation / day (the daily check holds the payout lock until the payout is recorded) | NEEDS_APPROVAL / BLOCK | T-205 |
+| 9 | **Input flag** — the conversation was flagged for manipulation | NEEDS_APPROVAL `INPUT-01` | T-207 |
+| 10 | **Fraud signals** — any signal → approval; ≥2 → block | NEEDS_APPROVAL / BLOCK | T-209 |
+| 11 | **Confirmation gate** — action summarised and customer said "yes" | BLOCK `P-02` "confirm first" | T-204 |
 
-With an approved plan (`submit_plan`, T-305), a write that is not the plan's next step is blocked
-(`PLAN-02`) right after the identity check. The plan itself runs checks 2–6 and 8 on every step
-against the simulated state of the earlier steps, before anything is written.
+Checks 1–4 run in the tools node, 5–11 in `guardrails/pipeline.check_write`; the first BLOCK
+wins, two approval reasons become one request. Loop limits (steps per turn, tool calls) are
+checked in the specialist before it calls the LLM. A plan (`submit_plan`, T-305) runs checks 2,
+3 and 5–10 on every step against the simulated state of the earlier steps, before anything is
+written; the confirmation gate still runs on each real write.
 
 Every check emits a Langfuse span and an audit-log row with rule id and reason (T-208).
 
