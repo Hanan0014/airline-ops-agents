@@ -128,7 +128,8 @@ flowchart TD
     G -->|BLOCK| FB[Synthetic tool result:<br/>'BLOCKED by P-32: ... explain to customer, do not retry'] --> B
     G -->|NEEDS_APPROVAL| AP{Approval}
     AP -->|approve / edit| X
-    AP -->|reject / timeout| FB2[Synthetic result: 'Rejected by reviewer: reason'] --> B
+    AP -->|reject| FB2[Synthetic result: 'Rejected by reviewer: reason'] --> B
+    AP -->|no decision in APPROVAL_TIMEOUT_MINUTES| FB3[Synthetic result: no write,<br/>fixed follow-up message, case flagged] --> B
     X --> OUT2[Tool result] --> F[Update facts / verification] --> B
     B -->|step limit 15 or tool limit 40| HU[transfer_to_human_agents]
 ```
@@ -161,7 +162,7 @@ The same LangGraph graph runs in two places. Only **who executes tools** and **w
 |---|---|---|
 | Customer | τ² simulated customer | You (CLI) or API client |
 | Who runs tools | **τ² orchestrator** — our graph *returns* the tool call, τ² executes it and sends the result back next turn | **Our tool executor** → `AirlineBackend` (`Tau2Adapter` on a copy of the τ² DB; real airline API later) |
-| Approval | **Scripted reviewer** decides immediately from ground-truth policy (T-309) | **LangGraph `interrupt()`** + Postgres checkpointer + approval API (T-306) |
+| Approval | **Scripted reviewer** decides immediately from ground-truth policy (T-309) | **LangGraph `interrupt()`** + Postgres checkpointer + approval API (T-306); unanswered approvals time out to a safe no (T-308) |
 | State between turns | In-memory checkpointer, thread id kept in the τ² agent state | Postgres checkpointer (survives restarts) |
 | Entry point | `scripts/run_tau2.py` registers `airline_ops` / `airline_ops_baseline`, then calls τ²-bench in-process | `scripts/chat.py`, `uvicorn airline_agents.hitl.api:app` |
 

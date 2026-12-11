@@ -130,7 +130,7 @@ Size: **S** ≈ ½ day · **M** ≈ 1 day · **L** ≈ 2 days. See `plan.md` for
 - [ ] **T-307 · Telegram approval card (M)**
   Telegram bot sends the approval card (action, reason, policy rule, amount, passenger, alternatives) with Approve / Reject buttons that call the T-306 decision path.
   *Done when:* you approve a refund from your phone and the agent finishes the conversation.
-- [ ] **T-308 · Approval timeout & safe default (S)**
+- [x] **T-308 · Approval timeout & safe default (S)**
   No decision in N minutes → no irreversible action; customer told a specialist will follow up.
   *Done when:* tested.
 - [ ] **T-403 · Red-team set complete (M)** — ◐ code done, model runs deferred

@@ -74,7 +74,10 @@ idempotency keys and an audit log.
 Clear policy-allowed writes run without approval ([need-to-be-done §4](docs/need-to-be-done.md)).
 
 In the live runtime the graph pauses with a durable LangGraph interrupt (checkpoint in Postgres),
-and a reviewer decides through the approval API. In evals, a scripted reviewer decides from τ²'s
+and a reviewer decides through the approval API. If nobody decides within
+`APPROVAL_TIMEOUT_MINUTES` (default 15), the safe default applies: nothing is written, the
+customer is told a specialist will follow up, and the case is listed under
+`GET /approvals?status=timed_out`; a late decision is refused. In evals, a scripted reviewer decides from τ²'s
 ground truth and logs every decision.
 
 ## Results
@@ -178,7 +181,7 @@ curl -X POST -H "X-Approval-Secret: $APPROVAL_API_SECRET" -H "Content-Type: appl
 - **Keyword checks.** Some checks match the customer's words with patterns (cancellation reason,
   explicit yes). A miss on the cancellation reason goes to a reviewer rather than a block.
 - **Next:**
-  - Telegram approval card and an approval timeout with a safe default (T-307, T-308).
+  - Telegram approval card (T-307).
   - A tool that ranks flight options by price or duration (failure pattern 3).
   - Exposing the tool layer as an MCP server.
 
