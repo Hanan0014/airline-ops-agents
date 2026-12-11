@@ -6,7 +6,8 @@ Run: `uv run python evals/run_escalation.py` (scenarios) or `--run <τ² run>`.
 | Field | Meaning |
 |---|---|
 | `id` | `tau2-<task>` or `esc-NN` |
-| `source` | `tau2` (a τ² **train** task) or `scenario` (our own case, replayed without an LLM) |
+| `source` | `tau2` (a τ² **train** task) or `own` (our own scenario, replayed without an LLM) |
+| `family`, `track` | complaint type and grading track: see `evals/complaints/README.md` |
 | `should_escalate` | a person is needed to resolve it correctly |
 | `kind` | the route we expect: `approval`, `transfer`, or `none` |
 | `why` | the reason for the label |
@@ -33,5 +34,5 @@ and the report shows it.
 `transfer_to_human_agents`. None of the 30 do, so they are all negatives. Test-split tasks are
 never labelled (plan §9).
 
-Scenario records are real τ² DB reservations, chosen so that the rule under test decides
+Our own scenarios (`source: own`) use real τ² DB reservations, chosen so that the rule under test decides
 (e.g. refunds below the $1,000 per-conversation limit, so LIM-02 does not decide first).

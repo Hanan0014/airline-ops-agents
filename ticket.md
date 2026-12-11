@@ -148,7 +148,7 @@ Size: **S** ≈ ½ day · **M** ≈ 1 day · **L** ≈ 2 days. See `plan.md` for
 
 > **Added 2026-12-11:** cases and checks built from real passenger complaints. Design: `docs/complaint-evals.md`. Everything here runs without a model; LLM runs go to `docs/need-to-be-done.md`.
 
-- [ ] **T-601 · Complaint types & case format (S)**
+- [x] **T-601 · Complaint types & case format (S)**
   `family`, `severity`, `track` (policy | law), `source`, noise tags on every hand-made case; `evals/complaints/README.md`.
   *Done when:* every existing case is tagged; tests still pass.
 - [ ] **T-603 · Check what the agent says (M)**
