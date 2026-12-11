@@ -25,9 +25,11 @@ from airline_agents.guardrails.limits import MoneyLedger, MoneyLimits, check_mon
 from airline_agents.guardrails.payments import check_payment
 from airline_agents.guardrails.policy_engine import Action, Context, amount_usd, check
 
-# Approval request -> {"approved": bool, "reviewer": str, "reason": str}
+# Approval request -> {"decision": "approve"|"edit"|"reject"|"timed_out", "reviewer": str,
+# "reason": str, "edited_args"?: dict}. Older approvers may send {"approved": bool} instead
+# (agents/nodes.reviewer_decision).
 Approver = Callable[[dict[str, Any]], dict[str, Any]]
-AUTO_REVIEWER = "auto (no reviewer until T-306)"
+AUTO_REVIEWER = "auto (eval approver, approves everything)"
 
 
 SEVERITY = {"ALLOW": 0, "NEEDS_APPROVAL": 1, "BLOCK": 2}
