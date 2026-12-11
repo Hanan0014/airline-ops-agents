@@ -21,6 +21,8 @@ import logging
 import re
 from typing import Any, Protocol
 
+import httpx
+
 from airline_agents.hitl.approvals import AlreadyDecided, ApprovalRecord
 from airline_agents.hitl.runtime import NotPending
 from airline_agents.observability.masking import mask_text
@@ -140,3 +142,76 @@ class TelegramChannel:
             self.api.answer_callback(callback_id, f"Already decided: {status}.")
             return
         self.api.answer_callback(callback_id, ANSWERS[decision])
+
+
+# ---------------------------------------------------------------- the live Bot API client
+
+API_URL = "https://api.telegram.org"
+_LOGGERS = ("httpx", "httpcore.connection", "httpcore.http11", "httpcore.http2")
+
+
+class TelegramError(Exception):
+    """A Bot API call failed. Never carries the bot token (it is part of every URL)."""
+
+
+class _RedactToken(logging.Filter):
+    def __init__(self, token: str) -> None:
+        super().__init__()
+        self.token = token
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        message = record.getMessage()
+        if self.token in message:
+            record.msg, record.args = message.replace(self.token, "<bot-token>"), ()
+        return True
+
+
+class TelegramBotApi:
+    """The four Bot API methods the approval card needs, over httpx (sync, like the runtime)."""
+
+    def __init__(
+        self, token: str, *, transport: httpx.BaseTransport | None = None, timeout: float = 35.0
+    ) -> None:
+        if not token:
+            raise ValueError("TELEGRAM_BOT_TOKEN is empty")
+        self._client = httpx.Client(
+            base_url=f"{API_URL}/bot{token}/", transport=transport, timeout=timeout
+        )
+        redact = _RedactToken(token)
+        for name in _LOGGERS:
+            logging.getLogger(name).addFilter(redact)
+
+    def _call(self, method: str, payload: dict[str, Any]) -> Any:
+        try:
+            response = self._client.post(method, json=payload)
+            data = response.json()
+        except (httpx.HTTPError, ValueError):
+            # The httpx error text contains the URL, i.e. the token: raise without it or its chain.
+            raise TelegramError(f"Telegram {method} failed: network or response error") from None
+        if not data.get("ok"):
+            description = str(data.get("description", "no description"))
+            raise TelegramError(f"Telegram {method} failed ({response.status_code}): {description}")
+        return data.get("result")
+
+    def send_message(self, chat_id: int, text: str, buttons: Buttons | None = None) -> int:
+        payload: dict[str, Any] = {"chat_id": chat_id, "text": text}
+        if buttons:
+            payload["reply_markup"] = {
+                "inline_keyboard": [
+                    [{"text": label, "callback_data": data} for label, data in row]
+                    for row in buttons
+                ]
+            }
+        return int(self._call("sendMessage", payload)["message_id"])
+
+    def edit_message(self, chat_id: int, message_id: int, text: str) -> None:
+        # No reply_markup: Telegram drops the buttons, so a decided card cannot be pressed again.
+        self._call("editMessageText", {"chat_id": chat_id, "message_id": message_id, "text": text})
+
+    def answer_callback(self, callback_id: str, text: str) -> None:
+        self._call("answerCallbackQuery", {"callback_query_id": callback_id, "text": text})
+
+    def get_updates(self, offset: int | None, timeout: int = 25) -> list[dict[str, Any]]:
+        """Long poll for button presses (no public URL or webhook needed)."""
+        payload = {"offset": offset, "timeout": timeout, "allowed_updates": ["callback_query"]}
+        return list(self._call("getUpdates", payload) or [])
