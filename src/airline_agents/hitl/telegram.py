@@ -30,7 +30,7 @@ from airline_agents.observability.masking import mask_text
 log = logging.getLogger(__name__)
 
 BUTTONS = {"approve": "Approve", "reject": "Reject"}
-ANSWERS = {"approve": "Approved", "reject": "Rejected"}
+ANSWERS = {"approve": "Approving…", "reject": "Rejecting…"}  # the outcome shows on the card
 _PRESS = re.compile(r"^(approve|reject):(\d+)$")
 _PAYMENT_ID = re.compile(r"\b(?:credit_card|gift_card|certificate|paypal)_\d+\b")
 MAX_SUMMARY = 600  # Telegram messages are capped at 4,096 characters
@@ -142,19 +142,30 @@ class TelegramChannel:
         user = press.get("from") or {}
         handle = f"@{user['username']}" if user.get("username") else user.get("first_name", "")
         reviewer = f"telegram:{handle or user.get('id', '?')}"
-        try:
+        record = runtime.approvals.get(approval_id)
+        if record is None:
+            self.api.answer_callback(callback_id, "No such approval.")
+            return
+        # Answer before deciding: Telegram expires an unanswered press after ~15 s, and the
+        # decision resumes the agent (an LLM call). The outcome then shows on the card.
+        if record.status == "pending":
+            self.api.answer_callback(callback_id, ANSWERS[decision])
+        else:
+            self.api.answer_callback(callback_id, f"Already decided: {record.status}.")
+        try:  # also for a decided one: finishes it if its run did not resume
             runtime.decide(
                 approval_id, decision, reviewer=reviewer, reason=f"{decision} in Telegram"
             )
-        except KeyError:
-            self.api.answer_callback(callback_id, "No such approval.")
-            return
-        except (AlreadyDecidedError, NotPendingError):
+        except (KeyError, AlreadyDecidedError, NotPendingError):
+            if record.status != "pending":
+                return  # already told
             current = runtime.approvals.get(approval_id)
             status = current.status if current else "unknown"
-            self.api.answer_callback(callback_id, f"Already decided: {status}.")
-            return
-        self.api.answer_callback(callback_id, ANSWERS[decision])
+            self.api.send_message(
+                self.chat_id,
+                f"Approval #{approval_id}: already {status} elsewhere; your {decision} was not "
+                "used.",
+            )
 
 
 # ---------------------------------------------------------------- the live Bot API client

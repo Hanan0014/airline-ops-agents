@@ -134,7 +134,36 @@ def test_approve_button_takes_the_same_decision_path_as_the_api(setup, bot):
     record = runtime.approvals.get(approval_id)
     assert (record.status, record.reviewer) == ("approved", "telegram:@hanan")
     assert done(runtime) == [SWAP]  # the agent finished the action
-    assert bot.answers[-1]["text"] == "Approved"
+    assert bot.answers[-1]["text"] == "Approving…"
+
+
+def test_the_press_is_answered_before_the_slow_decision_runs(setup, bot):
+    """Telegram expires an unanswered press after ~15 s; the decision resumes the agent (an LLM
+    call), so the spinner is answered first and the outcome shows on the card."""
+    runtime, channel = setup
+    approval_id = pending(runtime)
+    seen_at_decide: list[int] = []
+    decide = runtime.decide
+    runtime.decide = lambda *a, **kw: seen_at_decide.append(len(bot.answers)) or decide(*a, **kw)
+    channel.handle_update(press(f"approve:{approval_id}"), runtime)
+    assert seen_at_decide == [1]  # answered already when the decision started
+    assert "APPROVED" in bot.edited[-1]["text"]
+
+
+def test_a_press_that_loses_a_race_is_reported_in_the_chat(setup, bot):
+    runtime, channel = setup
+    approval_id = pending(runtime)
+    decide = runtime.decide
+
+    def api_wins_first(*args, **kwargs):
+        runtime.decide = decide
+        decide(approval_id, "reject", reviewer="api", reason="")  # decided elsewhere meanwhile
+        return decide(*args, **kwargs)
+
+    runtime.decide = api_wins_first
+    channel.handle_update(press(f"approve:{approval_id}"), runtime)
+    assert runtime.approvals.get(approval_id).status == "rejected"
+    assert "not used" in bot.sent[-1]["text"] and "rejected" in bot.sent[-1]["text"]
 
 
 def test_reject_button_rejects_without_any_write(setup, bot):
