@@ -196,3 +196,93 @@ def test_updates_that_are_not_button_presses_are_ignored(setup, bot):
         {"update_id": 2, "message": {"text": "hi", "chat": {"id": CHAT}}}, runtime
     )
     assert bot.answers == [] and bot.edited == []
+
+
+# ---------------------------------------------------------------- polling and wiring
+
+
+class PollingBot(FakeBot):
+    def __init__(self, batches) -> None:
+        super().__init__()
+        self.batches = list(batches)
+        self.offsets: list[int | None] = []
+
+    def get_updates(self, offset, timeout=25):
+        self.offsets.append(offset)
+        return self.batches.pop(0) if self.batches else []
+
+
+def test_poll_once_handles_presses_and_moves_the_offset_past_them(setup):
+    runtime, _ = setup
+    approval_id = pending(runtime)
+    bot = PollingBot([[{**press(f"approve:{approval_id}"), "update_id": 30}]])
+    channel = TelegramChannel(bot, CHAT)
+    assert channel.poll_once(runtime, None) == 31
+    assert runtime.approvals.get(approval_id).status == "approved"
+    assert channel.poll_once(runtime, 31) == 31  # nothing new
+    assert bot.offsets == [None, 31]
+
+
+def test_one_bad_update_does_not_stop_the_others(setup, monkeypatch):
+    runtime, _ = setup
+    approval_id = pending(runtime)
+    bot = PollingBot(
+        [
+            [
+                {"update_id": 5, "callback_query": "garbage"},
+                {**press(f"reject:{approval_id}"), "update_id": 6},
+            ]
+        ]
+    )
+    channel = TelegramChannel(bot, CHAT)
+    real = channel.handle_update
+
+    def flaky(update, rt):
+        if update["update_id"] == 5:
+            raise RuntimeError("boom")
+        real(update, rt)
+
+    monkeypatch.setattr(channel, "handle_update", flaky)
+    assert channel.poll_once(runtime, None) == 7
+    assert runtime.approvals.get(approval_id).status == "rejected"
+
+
+@pytest.mark.parametrize(
+    ("token", "chat", "enabled"),
+    [
+        ("", "", False),
+        ("1:abc", "", False),
+        ("", "42", False),
+        ("1:abc", "not-a-number", False),
+        ("1:abc", "42", True),
+        ("1:abc", "-100123", True),
+    ],
+)
+def test_telegram_is_on_only_with_a_token_and_a_numeric_chat_id(monkeypatch, token, chat, enabled):
+    from airline_agents.hitl.api import telegram_from_env
+
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", token)
+    monkeypatch.setenv("TELEGRAM_REVIEWER_CHAT_ID", chat)
+    channel = telegram_from_env()
+    assert (channel is not None) == enabled
+    if enabled:
+        assert channel.chat_id == int(chat)
+
+
+def test_the_api_process_polls_telegram_in_the_background(setup):
+    import time
+
+    from fastapi.testclient import TestClient
+
+    from airline_agents.hitl.api import create_app
+
+    runtime, _ = setup
+    approval_id = pending(runtime)
+    bot = PollingBot([[{**press(f"approve:{approval_id}"), "update_id": 1}]])
+    app = create_app(runtime, "s", telegram=TelegramChannel(bot, CHAT), poll_timeout=0)
+    with TestClient(app):
+        deadline = time.monotonic() + 5
+        while runtime.approvals.get(approval_id).status == "pending":
+            assert time.monotonic() < deadline, "telegram was never polled"
+            time.sleep(0.02)
+    assert done(runtime) == [SWAP]

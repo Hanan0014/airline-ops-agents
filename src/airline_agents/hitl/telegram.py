@@ -45,6 +45,8 @@ class BotApi(Protocol):
 
     def answer_callback(self, callback_id: str, text: str) -> None: ...
 
+    def get_updates(self, offset: int | None, timeout: int = 25) -> list[dict[str, Any]]: ...
+
 
 def _safe(text: str) -> str:
     return _PAYMENT_ID.sub("<payment method>", mask_text(text))
@@ -110,6 +112,17 @@ class TelegramChannel:
             self.api.edit_message(self.chat_id, message_id, render_outcome(record))
 
     # ------------------------------------------------------------ button presses
+
+    def poll_once(self, runtime: Any, offset: int | None, timeout: int = 25) -> int | None:
+        """Fetch and handle new updates; returns the next offset. A bad update is logged and
+        skipped (its offset still moves on), so it cannot block the presses after it."""
+        for update in self.api.get_updates(offset, timeout):
+            offset = int(update["update_id"]) + 1
+            try:
+                self.handle_update(update, runtime)
+            except Exception:
+                log.exception("telegram update %s failed", update.get("update_id"))
+        return offset
 
     def handle_update(self, update: dict[str, Any], runtime: Any) -> None:
         press = update.get("callback_query")

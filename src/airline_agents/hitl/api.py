@@ -12,6 +12,10 @@ Timeout (T-308): while the service runs, a background task resolves approvals le
 APPROVAL_TIMEOUT_MINUTES (default 15) as timed out: no write, a follow-up message for the
 customer, and the case listed under `GET /approvals?status=timed_out`.
 
+Telegram (T-307): with TELEGRAM_BOT_TOKEN and TELEGRAM_REVIEWER_CHAT_ID set, every new approval
+is also sent as a card with Approve / Reject buttons to the reviewer chat, and the service
+long-polls Telegram for button presses (no public URL needed). Without them, Telegram is off.
+
 Run the live service:  uv run uvicorn --factory airline_agents.hitl.api:create_app_from_env
 """
 
@@ -30,6 +34,7 @@ from pydantic import BaseModel, model_validator
 
 from airline_agents.hitl.approvals import AlreadyDecided
 from airline_agents.hitl.runtime import LiveRuntime, NotPending
+from airline_agents.hitl.telegram import TelegramBotApi, TelegramChannel
 
 SECRET_HEADER = "X-Approval-Secret"
 DEFAULT_TIMEOUT_MINUTES = 15.0
@@ -48,6 +53,31 @@ def timeout_from_env() -> float:
     if not minutes > 0:
         minutes = DEFAULT_TIMEOUT_MINUTES
     return minutes * 60
+
+
+def telegram_from_env() -> TelegramChannel | None:
+    """The Telegram channel when both settings are present and the chat id is a number."""
+    token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+    chat = os.getenv("TELEGRAM_REVIEWER_CHAT_ID", "").strip()
+    if not token or not chat:
+        return None
+    try:
+        chat_id = int(chat)
+    except ValueError:
+        log.warning("TELEGRAM_REVIEWER_CHAT_ID is not a number: Telegram approvals are off")
+        return None
+    return TelegramChannel(TelegramBotApi(token), chat_id)
+
+
+async def _poll(channel: TelegramChannel, runtime: LiveRuntime, timeout: int) -> None:
+    offset: int | None = None
+    while True:
+        try:
+            offset = await asyncio.to_thread(channel.poll_once, runtime, offset, timeout)
+        except Exception:  # Telegram unreachable: try again shortly; approvals keep working
+            log.exception("telegram polling failed")
+            await asyncio.sleep(5)
+        await asyncio.sleep(0.01)  # never a busy loop, even if Telegram answers at once
 
 
 async def _sweep(runtime: LiveRuntime, timeout_s: float, every_s: float) -> None:
@@ -79,16 +109,21 @@ def create_app(
     *,
     timeout_s: float | None = None,
     sweep_every_s: float = SWEEP_EVERY_S,
+    telegram: TelegramChannel | None = None,
+    poll_timeout: int = 25,
 ) -> FastAPI:
-    """The approval API; with `timeout_s`, overdue approvals are timed out in the background."""
+    """The approval API. With `timeout_s`, overdue approvals are timed out in the background;
+    with `telegram`, button presses from the reviewer chat are polled in the background."""
 
     @contextlib.asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        task = None
+        tasks = []
         if timeout_s is not None:
-            task = asyncio.create_task(_sweep(runtime, timeout_s, sweep_every_s))
+            tasks.append(asyncio.create_task(_sweep(runtime, timeout_s, sweep_every_s)))
+        if telegram is not None:
+            tasks.append(asyncio.create_task(_poll(telegram, runtime, poll_timeout)))
         yield
-        if task is not None:
+        for task in tasks:
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await task
@@ -142,8 +177,13 @@ def create_app_from_env() -> FastAPI:
     from airline_agents.llm import build_chat_model
 
     model = build_chat_model(get_model_config(Role.AGENT))
+    runtime = build_live_runtime(model)
+    telegram = telegram_from_env()
+    if telegram is not None:
+        runtime.listeners.append(telegram)
     return create_app(
-        build_live_runtime(model),
+        runtime,
         os.getenv("APPROVAL_API_SECRET"),
         timeout_s=timeout_from_env(),
+        telegram=telegram,
     )
