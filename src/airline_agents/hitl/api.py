@@ -10,7 +10,8 @@ configured every request is refused (fail closed). Responses include `time_to_de
 
 Timeout (T-308): while the service runs, a background task resolves approvals left pending for
 APPROVAL_TIMEOUT_MINUTES (default 15) as timed out: no write, a follow-up message for the
-customer, and the case listed under `GET /approvals?status=timed_out`.
+customer, and the case listed under `GET /approvals?status=timed_out`. The same task finishes
+runs whose decision is stored but whose resume failed (LiveRuntime.resume_stuck).
 
 Telegram (T-307): with TELEGRAM_BOT_TOKEN and TELEGRAM_REVIEWER_CHAT_ID set, every new approval
 is also sent as a card with Approve / Reject buttons to the reviewer chat, and the service
@@ -33,7 +34,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, model_validator
 
 from airline_agents.hitl.approvals import AlreadyDecided
-from airline_agents.hitl.runtime import LiveRuntime, NotPending
+from airline_agents.hitl.runtime import STUCK_WINDOW_S, LiveRuntime, NotPending
 from airline_agents.hitl.telegram import TelegramBotApi, TelegramChannel
 
 SECRET_HEADER = "X-Approval-Secret"
@@ -85,6 +86,9 @@ async def _sweep(runtime: LiveRuntime, timeout_s: float, every_s: float) -> None
         try:
             for record, _ in await asyncio.to_thread(runtime.time_out_overdue, timeout_s):
                 log.warning("approval %s timed out (thread %s)", record.id, record.thread_id)
+            since = runtime.clock() - STUCK_WINDOW_S
+            for record, _ in await asyncio.to_thread(runtime.resume_stuck, since):
+                log.warning("approval %s resumed after a failed run", record.id)
         except Exception:  # keep sweeping: one failing run must not stop the others' timeouts
             log.exception("approval timeout sweep failed")
         await asyncio.sleep(every_s)

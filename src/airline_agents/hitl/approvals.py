@@ -65,6 +65,10 @@ class ApprovalStore(Protocol):
 
     def pending_for(self, thread_id: str) -> ApprovalRecord | None: ...
 
+    def latest_for(self, thread_id: str) -> ApprovalRecord | None: ...
+
+    def decided_since(self, since: float) -> list[ApprovalRecord]: ...
+
     def decide(
         self,
         approval_id: int,
@@ -104,6 +108,14 @@ class InMemoryApprovalStore:
             None,
         )
 
+    def latest_for(self, thread_id: str) -> ApprovalRecord | None:
+        return next((r for r in reversed(self._rows.values()) if r.thread_id == thread_id), None)
+
+    def decided_since(self, since: float) -> list[ApprovalRecord]:
+        return [
+            r for r in self._rows.values() if r.decided_at is not None and r.decided_at >= since
+        ]
+
     def decide(self, approval_id, decision, *, reviewer, reason, edited_args=None):
         record = self._rows[approval_id]
         if record.status != "pending":
@@ -137,6 +149,7 @@ class PostgresApprovalStore:
         );
         CREATE INDEX IF NOT EXISTS approvals_status ON approvals (status);
         CREATE INDEX IF NOT EXISTS approvals_thread ON approvals (thread_id, status);
+        CREATE INDEX IF NOT EXISTS approvals_decided ON approvals (decided_at);
     """
     COLUMNS = (
         "id, thread_id, request, status, reviewer, reason, edited_args, created_at, decided_at"
@@ -189,6 +202,23 @@ class PostgresApprovalStore:
                 (thread_id,),
             ).fetchone()
         return self._record(row) if row else None
+
+    def latest_for(self, thread_id: str) -> ApprovalRecord | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                f"SELECT {self.COLUMNS} FROM approvals WHERE thread_id = %s "
+                "ORDER BY id DESC LIMIT 1",
+                (thread_id,),
+            ).fetchone()
+        return self._record(row) if row else None
+
+    def decided_since(self, since: float) -> list[ApprovalRecord]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                f"SELECT {self.COLUMNS} FROM approvals WHERE decided_at >= %s ORDER BY id",
+                (since,),
+            ).fetchall()
+        return [self._record(r) for r in rows]
 
     def decide(self, approval_id, decision, *, reviewer, reason, edited_args=None):
         status = _status(decision)

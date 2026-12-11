@@ -234,7 +234,13 @@ def make_tools_node(
                 return answer(blocked_text(decision), events)
             if decision.outcome == "NEEDS_APPROVAL":
                 request = approval_request(
-                    agent, name, args, decision, facts=facts, messages=state["messages"]
+                    agent,
+                    name,
+                    args,
+                    decision,
+                    facts=facts,
+                    messages=state["messages"],
+                    call_id=call["id"],
                 )
                 verdict_ = approver(request) if approver else interrupt(request)
                 choice = reviewer_decision(verdict_)

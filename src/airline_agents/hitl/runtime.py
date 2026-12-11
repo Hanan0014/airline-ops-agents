@@ -13,6 +13,11 @@ Timeout (T-308): `time_out_overdue` resolves every approval pending longer than 
 `timed_out` and resumes its run. The graph treats that as a no: nothing is written, the agent is
 given a fixed message for the customer, and the case stays in the `timed_out` list for follow-up.
 A reviewer's decision that arrives later is refused (the approval is no longer pending).
+
+Recovery: the decision is stored before the run resumes. If the resume fails (backend or
+database down), the run still waits on the approval; the customer's next message, the reviewer
+deciding again, or the sweep (`resume_stuck`) finishes it with the stored decision. A stored
+decision is matched to the pause by its tool call id, so an older approval is never reused.
 """
 
 from __future__ import annotations
@@ -26,12 +31,20 @@ from typing import Any, Protocol
 from langgraph.types import Command
 
 from airline_agents.agents.baseline import start_input
-from airline_agents.hitl.approvals import AlreadyDecided, ApprovalRecord, ApprovalStore, Clock
+from airline_agents.hitl.approvals import (
+    STATUS,
+    AlreadyDecided,
+    ApprovalRecord,
+    ApprovalStore,
+    Clock,
+)
 
 DEFAULT_GREETING = "Hi! How can I help you today?"
 TIMEOUT_REVIEWER = "system:timeout"
 # What the graph is told for each stored decision ("timeout" is stored as status timed_out).
 GRAPH_DECISION = {"approve": "approve", "edit": "edit", "reject": "reject", "timeout": "timed_out"}
+STORED_DECISION = {status: decision for decision, status in STATUS.items()}  # approved -> approve
+STUCK_WINDOW_S = 24 * 3600  # the sweep finishes decided approvals this recent
 HOLD_TEXT = (
     "Thanks — this needs a quick check by a colleague before I can complete it. I'll get back "
     "to you as soon as it's reviewed."
@@ -102,7 +115,12 @@ class LiveRuntime:
         pause = self.current(thread_id)
         if pause is not None and pause.get("kind") == "approval":
             pending = self.approvals.pending_for(thread_id)
-            return self._hold(pending or self._record_approval(thread_id, pause))
+            if pending is not None:
+                return self._hold(pending)
+            decided = self._decided_for(thread_id, pause)
+            if decided is not None:  # decided, but the run did not resume: finish it now
+                return self._resume(decided)
+            return self._hold(self._record_approval(thread_id, pause))
         out = self.graph.invoke(Command(resume=text), self._config(thread_id))
         return self._advance(thread_id, out)
 
@@ -120,22 +138,29 @@ class LiveRuntime:
         record = self.approvals.get(approval_id)
         if record is None:
             raise KeyError(approval_id)
-        if not self._waiting_for_approval(record.thread_id):
+        pause = self.current(record.thread_id)
+        if pause is None or pause.get("kind") != "approval":
             raise NotPending(f"thread {record.thread_id} is not paused for an approval")
+        if record.status != "pending" and _belongs(record, pause):
+            return record, self._resume(record)  # stored earlier; its resume failed
         record = self.approvals.decide(
             approval_id, decision, reviewer=reviewer, reason=reason, edited_args=edited_args
         )
         self._tell("approval_decided", record)
-        choice = GRAPH_DECISION[decision]
-        verdict = {
-            "decision": choice,
-            "approved": choice in ("approve", "edit"),
-            "reviewer": reviewer,
-            "reason": reason,
-            "edited_args": edited_args,
-        }
-        out = self.graph.invoke(Command(resume=verdict), self._config(record.thread_id))
-        return record, self._advance(record.thread_id, out)
+        return record, self._resume(record)
+
+    def resume_stuck(self, since: float) -> list[tuple[ApprovalRecord, dict[str, Any]]]:
+        """Finish runs whose approval was decided at or after `since` but did not resume."""
+        finished = []
+        for record in self.approvals.decided_since(since):
+            pause = self.current(record.thread_id)
+            if pause is None or pause.get("kind") != "approval" or not _belongs(record, pause):
+                continue
+            try:
+                finished.append((record, self._resume(record)))
+            except Exception:  # still failing: the next sweep tries again
+                log.exception("approval %s could not be resumed", record.id)
+        return finished
 
     def time_out_overdue(self, timeout_s: float) -> list[tuple[ApprovalRecord, dict[str, Any]]]:
         """Resolve every approval pending for `timeout_s` or longer as timed out (safe default:
@@ -165,9 +190,24 @@ class LiveRuntime:
 
     # ------------------------------------------------------------ internals
 
-    def _waiting_for_approval(self, thread_id: str) -> bool:
-        pause = self.current(thread_id)
-        return bool(pause) and pause.get("kind") == "approval"
+    def _resume(self, record: ApprovalRecord) -> dict[str, Any]:
+        """Resume the run with the decision stored in `record`."""
+        choice = GRAPH_DECISION[STORED_DECISION[record.status]]
+        verdict = {
+            "decision": choice,
+            "approved": choice in ("approve", "edit"),
+            "reviewer": record.reviewer,
+            "reason": record.reason,
+            "edited_args": record.edited_args,
+        }
+        out = self.graph.invoke(Command(resume=verdict), self._config(record.thread_id))
+        return self._advance(record.thread_id, out)
+
+    def _decided_for(self, thread_id: str, pause: dict[str, Any]) -> ApprovalRecord | None:
+        latest = self.approvals.latest_for(thread_id)
+        if latest is None or latest.status == "pending" or not _belongs(latest, pause):
+            return None
+        return latest
 
     def _advance(self, thread_id: str, out: dict[str, Any]) -> dict[str, Any]:
         [pause] = out["__interrupt__"]
@@ -191,6 +231,12 @@ class LiveRuntime:
     @staticmethod
     def _hold(record: ApprovalRecord) -> dict[str, Any]:
         return {"kind": "pending_approval", "approval_id": record.id, "text": HOLD_TEXT}
+
+
+def _belongs(record: ApprovalRecord, pause: dict[str, Any]) -> bool:
+    """The stored approval is the one this pause waits for (same tool call)."""
+    call_id = pause.get("call_id")
+    return bool(call_id) and record.request.get("call_id") == call_id
 
 
 def build_live_runtime(

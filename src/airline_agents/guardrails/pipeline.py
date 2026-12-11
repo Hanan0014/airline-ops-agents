@@ -112,9 +112,10 @@ def approval_request(
     *,
     facts: Facts | None = None,
     messages: Sequence[BaseMessage] = (),
+    call_id: str = "",
 ) -> dict:
     """What a reviewer sees: action, rule and reason, amount, passengers, the summary the agent
-    gave the customer, and what they can do."""
+    gave the customer, and what they can do. `call_id` ties a stored approval to this pause."""
     facts = facts or empty_facts()
     amount = amount_usd(Action(tool, args), Context(facts=facts))
     people = args.get("passengers")
@@ -137,6 +138,7 @@ def approval_request(
         alternatives.append(ALTERNATIVES[tool])
     return {
         "kind": "approval",
+        "call_id": call_id,
         "agent": agent,
         "tool": tool,
         "args": args,

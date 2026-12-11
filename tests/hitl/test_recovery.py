@@ -19,6 +19,7 @@ from airline_agents.agents.baseline import backend_tool_runner
 from airline_agents.agents.graph import build_multiagent_graph
 from airline_agents.hitl.approvals import InMemoryApprovalStore
 from airline_agents.hitl.runtime import HOLD_TEXT, LiveRuntime
+from airline_agents.tools.registry import TOOLS
 from airline_agents.tools.tau2_adapter import Tau2Adapter
 
 
@@ -77,3 +78,75 @@ def test_a_lost_approval_record_is_recreated_and_the_customer_is_held():
 
     runtime.decide(record.id, "approve", reviewer="r")
     assert runtime.current("t1")["kind"] == "reply"
+
+
+# ---------------------------------------------------------------- a decided approval whose resume failed
+
+
+class FailingWriteOnce:
+    """The backend is down for the first write after the reviewer decided."""
+
+    def __init__(self) -> None:
+        self.run = backend_tool_runner(Tau2Adapter())
+        self.failed = False
+        self.writes: list[str] = []
+
+    def __call__(self, name, args):
+        if TOOLS[name].is_write and name != "transfer_to_human_agents":
+            if not self.failed:
+                self.failed = True
+                raise ConnectionError("backend down")
+            self.writes.append(name)
+        return self.run(name, args)
+
+
+def stuck_after_approval():
+    backend = FailingWriteOnce()
+    runtime = runtime_with(InMemoryApprovalStore(), run_tool=backend)
+    runtime.start("t1")
+    runtime.send("t1", INTRO)
+    approval_id = runtime.send("t1", "yes")["approval_id"]
+    with pytest.raises(ConnectionError):
+        runtime.decide(approval_id, "approve", reviewer="hanan")
+    assert runtime.approvals.get(approval_id).status == "approved"
+    assert runtime.current("t1")["kind"] == "approval"  # the decision is in, the run is not
+    return runtime, backend, approval_id
+
+
+def test_the_customers_next_message_finishes_the_decided_approval():
+    runtime, backend, _ = stuck_after_approval()
+    reply = runtime.send("t1", "hello?")
+    assert reply["kind"] == "reply"
+    assert len(backend.writes) == 1  # the approved write ran once, now
+    assert runtime.approvals.list(status="pending") == []  # no new approval was opened
+
+
+def test_the_reviewer_pressing_again_finishes_it_with_the_stored_decision():
+    runtime, backend, approval_id = stuck_after_approval()
+    record, nxt = runtime.decide(approval_id, "approve", reviewer="hanan")
+    assert record.status == "approved" and nxt["kind"] == "reply"
+    assert len(backend.writes) == 1
+
+
+def test_the_sweep_finishes_decided_approvals_whose_run_did_not_resume():
+    runtime, backend, approval_id = stuck_after_approval()
+    [(record, nxt)] = runtime.resume_stuck(since=0)
+    assert record.id == approval_id and nxt["kind"] == "reply"
+    assert len(backend.writes) == 1
+    assert runtime.resume_stuck(since=0) == []  # nothing left to finish
+
+
+def test_an_older_decision_is_never_reused_for_a_new_pause():
+    store = FlakyStore()
+    store.fail_next_create = False
+    runtime = runtime_with(store)
+    older = store.create("t1", {"kind": "approval", "call_id": "an-earlier-call"})
+    store.decide(older.id, "approve", reviewer="r", reason="")
+    runtime.start("t1")
+    runtime.send("t1", INTRO)
+    store.fail_next_create = True
+    with pytest.raises(ConnectionError):
+        runtime.send("t1", "yes")
+    reply = runtime.send("t1", "hello?")
+    assert reply["kind"] == "pending_approval"  # held for a reviewer, not approved by the old one
+    assert reply["approval_id"] != older.id

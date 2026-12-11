@@ -86,3 +86,28 @@ def test_a_request_is_decided_only_once(store_and_clock):
 def test_unknown_id(store_and_clock):
     store, _ = store_and_clock
     assert store.get(999_999_999) is None
+
+
+def test_latest_for_a_thread_is_its_newest_record_whatever_its_status(store_and_clock):
+    store, _ = store_and_clock
+    t = thread()
+    assert store.latest_for(t) is None
+    first = store.create(t, REQUEST)
+    store.decide(first.id, "approve", reviewer="r", reason="")
+    assert store.latest_for(t).id == first.id
+    second = store.create(t, REQUEST)
+    store.create(thread(), REQUEST)  # another conversation
+    assert store.latest_for(t).id == second.id
+
+
+def test_decided_since_lists_recent_decisions_only(store_and_clock):
+    store, clock = store_and_clock
+    old = store.create(thread(), REQUEST)
+    store.decide(old.id, "approve", reviewer="r", reason="")
+    clock.now += 100
+    since = clock.now
+    new = store.create(thread(), REQUEST)
+    still_pending = store.create(thread(), REQUEST)
+    store.decide(new.id, "reject", reviewer="r", reason="")
+    ids = [r.id for r in store.decided_since(since)]
+    assert new.id in ids and old.id not in ids and still_pending.id not in ids
