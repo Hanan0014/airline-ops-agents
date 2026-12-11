@@ -94,10 +94,15 @@ class LiveRuntime:
         )
 
     def send(self, thread_id: str, text: str) -> dict[str, Any]:
-        """The customer's message → what the customer sees next."""
-        pending = self.approvals.pending_for(thread_id)
-        if pending is not None:
-            return self._hold(pending)
+        """The customer's message → what the customer sees next.
+
+        The checkpoint says whether the run waits for a reviewer, not the approvals table: if
+        storing the approval failed after the run paused, the record is created now, so the
+        customer's message is never taken for a reviewer's decision."""
+        pause = self.current(thread_id)
+        if pause is not None and pause.get("kind") == "approval":
+            pending = self.approvals.pending_for(thread_id)
+            return self._hold(pending or self._record_approval(thread_id, pause))
         out = self.graph.invoke(Command(resume=text), self._config(thread_id))
         return self._advance(thread_id, out)
 
@@ -168,10 +173,13 @@ class LiveRuntime:
         [pause] = out["__interrupt__"]
         value = pause.value
         if value.get("kind") == "approval":
-            record = self.approvals.create(thread_id, value)
-            self._tell("approval_created", record)
-            return self._hold(record)
+            return self._hold(self._record_approval(thread_id, value))
         return value
+
+    def _record_approval(self, thread_id: str, request: dict[str, Any]) -> ApprovalRecord:
+        record = self.approvals.create(thread_id, request)
+        self._tell("approval_created", record)
+        return record
 
     def _tell(self, event: str, record: ApprovalRecord) -> None:
         for listener in self.listeners:
