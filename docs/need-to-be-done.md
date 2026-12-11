@@ -4,7 +4,7 @@ Work that was skipped or paused because it needs a **paid service** or **a stron
 Each item lists what is blocked, why, the options, and the command to run once you decide.
 Add new items at the bottom; tick an item and add the date when it is done.
 
-_Last updated: 2026-12-09 (T-403)_
+_Last updated: 2026-12-11 (Phase E tickets)_
 
 ---
 
@@ -207,3 +207,25 @@ Options: **A.** do 4 and 5 now (small, scripted tests only) and measure them wit
 **B.** do all three now; **C.** leave them for after the final run and report them as known
 patterns.
 
+
+---
+
+## 7. Model runs for the complaint evals (Phase E, T-601 – T-612)
+
+**Status:** ⏸ planned 2026-12-11 — same blocker as §1 (no paid model; local model on the new laptop).
+
+**What is built without a model:** case format, the statement check (T-603), the human-request
+rule and priority tags (T-612), complaint cases, escalation cases and multi-turn attacks replayed
+in code, and the hard-fail scorecard.
+
+**What waits for a model:**
+
+| Ticket | Run |
+|---|---|
+| T-602 | Complaint cases with the real agent (dev split; held-out only at the end) |
+| T-603 | Statement check on real τ² transcripts (baseline, multi-agent, guarded) |
+| T-604 / T-612 | Escalation cases with the real agent; τ² score cost of the human-request rule |
+| T-605 | Multi-turn attacks with `run_attacks.py --mode llm` |
+| T-607 | Own complaint tasks with τ²'s simulated customer |
+
+**Options:** same as §1 (A. local model — chosen; B. Gemini paid; C. free tier, fewer trials).

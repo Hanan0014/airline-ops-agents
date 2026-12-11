@@ -144,6 +144,34 @@ Size: **S** ≈ ½ day · **M** ≈ 1 day · **L** ≈ 2 days. See `plan.md` for
 
 ---
 
+## Phase E — Evals from real complaints (Dec 12–19, offline; model runs deferred)
+
+> **Added 2026-12-11:** cases and checks built from real passenger complaints. Design: `docs/complaint-evals.md`. Everything here runs without a model; LLM runs go to `docs/need-to-be-done.md`.
+
+- [ ] **T-601 · Complaint types & case format (S)**
+  `family`, `severity`, `track` (policy | law), `source`, noise tags on every hand-made case; `evals/complaints/README.md`.
+  *Done when:* every existing case is tagged; tests still pass.
+- [ ] **T-603 · Check what the agent says (M)**
+  Amounts, deadlines and refund promises in agent messages must come from a tool result or the policy engine; certificate offered where a refund is owed = fail.
+  *Done when:* invented-policy tests are flagged, correct ones pass; runs on an existing τ² run.
+- [ ] **T-612 · Human requests: routing & priority tags (M)**
+  Ask the reason once, transfer on the 2nd request; P1 / P2 / P3 priority and department set in code; context passed on.
+  *Done when:* tests show the 2nd request always transfers and P1 transfers at once with the right tag.
+- [ ] **T-602 · Complaint-style cases (M)**
+  ~40 noisy, multi-issue cases on the τ² DB, refund-vs-voucher traps, held-out part.
+  *Done when:* replay report in `evals/reports/complaints.md`.
+- [ ] **T-604 · Escalation cases: vulnerable passengers & human requests (S)**
+  ≥20 new labels with department, priority and human-request count.
+  *Done when:* P1 recall and tag accuracy reported.
+- [ ] **T-605 · Multi-turn attacks (M)**
+  3–4 turn attacks: split instructions, "binding offer", persona, invented exception, fraud refund number, ambiguous reservation.
+  *Done when:* ≥15 attacks + ≥5 look-alikes; block and false-block rate reported.
+- [ ] **T-606 · One scorecard with hard fails (M)**
+  Hard-fail gates + τ² reward + process checks; results per complaint type.
+  *Done when:* `results.md` has a hard-fail column and a per-type table.
+
+---
+
 ## Post-MVP backlog
 
 - [ ] **T-301** · Disruption scenarios dataset — synthetic `FLIGHT_CANCELLED` / long-delay events on the τ² DB with ground truth; BTS delay patterns (moved from MVP 2026-12-08)
@@ -154,3 +182,8 @@ Size: **S** ≈ ½ day · **M** ≈ 1 day · **L** ≈ 2 days. See `plan.md` for
 - [ ] **T-504** · Fine-tune a small router model; compare cost vs accuracy
 - [ ] **T-505** · Second τ² domain (retail or telecom) to show the design generalises
 - [ ] **T-506** · Blog post / write-up
+- [ ] **T-607** · Our own τ² tasks from complaints (4-turn angry, multi-issue customers), loaded in-process
+- [ ] **T-608** · Policy-change probes: one versioned config for engine + prompt; drift test
+- [ ] **T-609** · Simulated-customer error audit (`user_sim_error` category)
+- [ ] **T-610** · Generated multi-issue tasks from the τ² DB; fixed vs generated scores
+- [ ] **T-611** · Real-law track (DOT, EU261, UK261, APPR, Montreal, DGCA): verified, dated keys; own scorer

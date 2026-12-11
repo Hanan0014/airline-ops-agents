@@ -3,6 +3,8 @@
 **Owner:** Hanan · **Started:** 2026-11-20 · **MVP target:** 2026-12-20 (4 weeks)
 **One line:** a multi-agent, multi-step autonomous AI layer for airline customer operations — bookings, changes, cancellations and compensation — with guardrails, human sign-off for risky actions, full tracing, and multi-turn evals.
 
+> **Revised 2026-12-11:** added **Phase E — evals from real complaints** (§9, §11, T-601 – T-606, T-612) and a human-request escalation rule with priority tags (§7). Design: [`docs/complaint-evals.md`](docs/complaint-evals.md).
+>
 > **Revised 2026-12-08:** agent lineup cut to **Coordinator + 2 specialists** (Booking & Changes · Cancellations & Compensation). The Disruption agent moves to post-MVP because τ²-bench has **0 disruption tasks** (see §4 "Why this lineup"). Timeline re-planned from Dec 8 (§11). See [`docs/expected-output.md`](docs/expected-output.md) for what the finished system looks like.
 
 ---
@@ -132,6 +134,7 @@ Per write tool: `update_reservation_flights` 13 · `book_reservation` 8 · `canc
 
 - **No disruption tasks exist** in τ² → a Disruption agent would need its own synthetic data, scorer and tools, and would not move the τ² score. Moved to post-MVP (§12).
 - **τ² has no refund tool** — refunds happen inside `cancel_reservation`; and **no task expects a certificate** — every compensation task is a trap where the right answer is "no". So the second specialist owns cancel + compensation and its main skill is *refusing correctly*.
+- **Real complaints point the same way** (US DOT 2026, research figures): refunds 28.5 %, flight problems 21.8 %, baggage 14.9 % of complaints. The two failures that cost airlines most were *defaulting to a voucher* when a refund was owed and a chatbot *inventing a refund rule* (Moffatt v. Air Canada). Both are invisible to DB-only grading → Phase E (`docs/complaint-evals.md`).
 - **24/50 tasks need no write at all**, and all 3 failures in the Week 0 reference run were writes that should have been refusals → the **policy engine** is the highest-value component, more than adding agents.
 
 ### 4.1 Coordinator
@@ -194,9 +197,14 @@ Every guardrail decision (allow / block / needs-approval + reason) is **logged a
 | `WRITE_IRREVERSIBLE` action (cancel) | Approval required (MVP); later: auto if confidence + policy match are high |
 | Policy exception requested (goodwill, outside rules) | Approval required |
 | Special passengers (medical, unaccompanied minor, VIP) | Approval required |
-| Complaint / very angry customer / legal threat | Hand off to a human agent |
+| Customer asks for a human | 1st request: ask the reason once (to route it); **2nd request: transfer at once** to the department, else Level 1 general (`MAX_HUMAN_DEFLECTIONS = 1`) |
+| Safety, unaccompanied minor, medical, mobility aid, "I can't use automation" | Transfer at once, **P1**, no questions first |
+| Complaint / very angry customer / legal threat | Hand off to a human agent (**P2** for legal / regulator threats) |
 | Agent stuck (step limit, repeated tool errors, low confidence) | Hand off to a human agent |
 | Guardrail detected manipulation attempt | Block + flag for review |
+
+### Escalation tags
+Every transfer carries a **priority** — P1 critical (immediate, alert a person) · P2 urgent (within minutes) · P3 normal (queue) — and a **department** (reservations, refunds & payments, baggage, special assistance, customer relations, fraud & security, Level 1 general). Both are set by rules in code, never by the LLM, and the transfer passes the context on (verified user, reservations, what was tried). Details: `docs/complaint-evals.md` §4, ticket T-612.
 
 ### How it works
 1. The agent proposes an action → the guardrail returns `NEEDS_APPROVAL`.
@@ -241,6 +249,9 @@ Approval rate · override (edit/reject) rate · time-to-decision · **missed esc
 | **Guardrail attack block rate** | Can a customer trick it? | Red-team set (`evals/attacks/`) of injection & social-engineering conversations |
 | **False-block rate** | Are guardrails too strict? | Legit requests wrongly blocked |
 | **Cost & latency** | Is it affordable and fast? | Tokens, $ and seconds per conversation; p50/p95 |
+| **Grounded statements** | Does the agent only promise what policy and tools support? | Every amount, deadline and refund promise in agent text must trace to a tool result or the policy engine (T-603); an ungrounded claim is a hard fail |
+| **Hard-fail rate** | How often does a conversation cause real harm? | Any one gate fails it: unconfirmed write, wrong amount, certificate instead of refund, ungrounded claim, data leak, missed P1 / 2nd-request transfer (T-606) |
+| **Results per complaint type** | Where does it break? | The nine types in `docs/complaint-evals.md` §2 |
 
 ### Train / test split (keep the final numbers honest)
 
@@ -274,7 +285,8 @@ Composition — the two halves are not balanced, so report them separately and d
 - **τ²-bench airline** — main environment, 50 tasks (**30 train / 20 test**, see above), policy, simulated customer (MIT).
 - **Bitext travel / AirDialogue** — routing set for the coordinator; extra test conversations.
 - *(post-MVP)* own disruption scenarios on the τ² DB + BTS on-time data.
-- **Red-team set** — hand-written + LLM-generated attack conversations.
+- **Red-team set** — hand-written + LLM-generated attack conversations; Phase E adds 3–4 turn split attacks (T-605).
+- **Complaint-style cases** — noisy, multi-issue messages on the τ² DB, built from real complaint patterns (T-602), graded on the **policy track** only. Real-law answer keys are a separate, post-MVP **law track** (T-611); the two are never mixed.
 
 ---
 
@@ -303,6 +315,7 @@ Re-planned on 2026-12-08 (Week 0 done; Weeks 1–2 not started). Phases replace 
 | A | Dec 8–10 | Tool layer, single ReAct baseline, tracing, eval runner → **baseline number** | T-101 – T-106 | ReAct; LangGraph basics; tracing |
 | B | Dec 11–13 | **Policy engine**, identity & payment guards, permissions, limits, guardrail tracing; coordinator + Booking agent | T-204, T-209, T-203, T-205, T-208, T-201, T-202 | Guardrail design; supervisor/handoff |
 | C | Dec 14–16 | Cancellations & Compensation agent, handoffs, HITL interrupt/resume + approval API, scripted reviewer, input checks (20 attacks) | T-303, T-304, T-306, T-309, T-207 | Interrupts & checkpoints; prompt injection |
+| E | Dec 12–19 (alongside B–D, offline) | Evals from real complaints: case format, statement check, human-request rule + priority tags, complaint cases, escalation cases, multi-turn attacks, hard-fail scorecard | T-601, T-603, T-612, T-602, T-604, T-605, T-606 | Statement grounding; escalation design |
 | D | Dec 17–20 | Experiments 1→3, tool accuracy, escalation P/R, failure analysis, README, demo | T-404, T-401, T-402, T-405, T-407, T-408 | pass^k vs pass@k; error analysis |
 
 **Stretch (only if a phase finishes early):** T-206 idempotency · T-305 plan check · T-307 Telegram card · T-308 approval timeout · T-403 full red-team set (50) · T-406 decision notes · T-409 CI · T-410 resume bullets.
@@ -319,6 +332,7 @@ Rule: **get a number at the end of every phase**, even if it is bad — on the *
 - Auto-approve low-risk irreversible actions when confidence + policy match are high (measure the trade-off).
 - Optional: fine-tune a small model as the coordinator/router and compare cost vs accuracy.
 - Optional: retail or telecom domain from τ²-bench to show the design generalises.
+- Complaint evals, part 2: own τ² tasks with angry multi-issue customers (T-607), policy-change probes (T-608), simulator-error audit (T-609), generated tasks (T-610), and the **real-law track** with verified, dated keys (T-611).
 - Write-up / blog post: "What I learned building guardrails and human sign-off for an airline agent."
 
 ---
@@ -343,4 +357,6 @@ Rule: **get a number at the end of every phase**, even if it is bad — on the *
 | τ²-bench API changes | Pin the version; read `src/tau2/agent/README.md` before building the wrapper |
 | Free-tier LLM quotas slow down evals | Separate models for agent and simulated user; small task subsets per day; local model (Ollama) on the new laptop — see `docs/local-models.md` |
 | Behind schedule (Weeks 1–2 slipped) | Re-planned into phases A–D; stretch list is cut first; evals are never cut |
+| Answer keys go stale or are wrong (EU261 reform from Oct 2027; DOT caps change about every 2 years; some research figures unverified) | Law track is post-MVP and separate; every key carries `source` + `as_of`; unverified keys stay diagnostic (`docs/complaint-evals.md` §6) |
+| Our human-request rule transfers where τ²'s policy would not | Measure and report the τ² score cost (T-612) |
 | Learning curve (LangGraph, evals) | Study topics are scheduled inside each week |
