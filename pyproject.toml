@@ -13,7 +13,6 @@ dependencies = [
     "pydantic",
     "psycopg[binary]",
     "python-dotenv",
-    "python-telegram-bot",
     "httpx",
     "tau2",
     "langchain-litellm>=0.6.4",
