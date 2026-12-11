@@ -17,9 +17,11 @@ A reviewer's decision that arrives later is refused (the approval is no longer p
 
 from __future__ import annotations
 
+import logging
 import os
 import time
-from typing import Any
+from collections.abc import Sequence
+from typing import Any, Protocol
 
 from langgraph.types import Command
 
@@ -34,6 +36,18 @@ HOLD_TEXT = (
     "Thanks — this needs a quick check by a colleague before I can complete it. I'll get back "
     "to you as soon as it's reviewed."
 )
+
+
+log = logging.getLogger(__name__)
+
+
+class ApprovalListener(Protocol):
+    """A channel that shows approvals to reviewers (Telegram, T-307). Called after the approval
+    is stored; a listener that raises is logged and skipped, never blocking the approval."""
+
+    def approval_created(self, record: ApprovalRecord) -> None: ...
+
+    def approval_decided(self, record: ApprovalRecord) -> None: ...
 
 
 class NotPending(Exception):
@@ -58,10 +72,17 @@ def postgres_checkpointer(dsn: str | None = None):
 
 
 class LiveRuntime:
-    def __init__(self, graph: Any, approvals: ApprovalStore, clock: Clock = time.time) -> None:
+    def __init__(
+        self,
+        graph: Any,
+        approvals: ApprovalStore,
+        clock: Clock = time.time,
+        listeners: Sequence[ApprovalListener] = (),
+    ) -> None:
         self.graph = graph
         self.approvals = approvals
         self.clock = clock
+        self.listeners = list(listeners)
 
     @staticmethod
     def _config(thread_id: str) -> dict[str, Any]:
@@ -99,6 +120,7 @@ class LiveRuntime:
         record = self.approvals.decide(
             approval_id, decision, reviewer=reviewer, reason=reason, edited_args=edited_args
         )
+        self._tell("approval_decided", record)
         choice = GRAPH_DECISION[decision]
         verdict = {
             "decision": choice,
@@ -146,8 +168,17 @@ class LiveRuntime:
         [pause] = out["__interrupt__"]
         value = pause.value
         if value.get("kind") == "approval":
-            return self._hold(self.approvals.create(thread_id, value))
+            record = self.approvals.create(thread_id, value)
+            self._tell("approval_created", record)
+            return self._hold(record)
         return value
+
+    def _tell(self, event: str, record: ApprovalRecord) -> None:
+        for listener in self.listeners:
+            try:
+                getattr(listener, event)(record)
+            except Exception:  # a channel outage must not block approvals or other channels
+                log.exception("approval listener %s failed on %s", type(listener).__name__, event)
 
     @staticmethod
     def _hold(record: ApprovalRecord) -> dict[str, Any]:
