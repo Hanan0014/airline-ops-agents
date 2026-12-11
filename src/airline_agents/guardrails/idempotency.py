@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import threading
 from dataclasses import dataclass
 from typing import Any, Protocol
@@ -111,10 +110,10 @@ class PostgresIdempotencyStore:
         );
     """
 
-    def __init__(self, dsn: str | None = None) -> None:
-        import psycopg
+    def __init__(self, dsn: str | None = None, *, pool: Any = None) -> None:
+        from airline_agents.db import connector
 
-        self._connect = lambda: psycopg.connect(dsn or os.environ["DATABASE_URL"])
+        self._connect = connector(dsn, pool)  # claim() runs in an explicit transaction
         with self._connect() as conn:
             conn.execute(self.TABLE)
 

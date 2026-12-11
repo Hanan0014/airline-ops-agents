@@ -128,10 +128,10 @@ class PostgresAuditLog:
         CREATE INDEX IF NOT EXISTS audit_log_conversation ON audit_log (conversation_id);
     """
 
-    def __init__(self, dsn: str | None = None) -> None:
-        import psycopg
+    def __init__(self, dsn: str | None = None, *, pool: Any = None) -> None:
+        from airline_agents.db import connector
 
-        self._connect = lambda: psycopg.connect(dsn or os.environ["DATABASE_URL"], autocommit=True)
+        self._connect = connector(dsn, pool)
         with self._connect() as conn:
             conn.execute(self.TABLE)
 

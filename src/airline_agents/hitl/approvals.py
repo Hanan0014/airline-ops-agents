@@ -11,7 +11,6 @@ restart together with the LangGraph checkpoint; `InMemoryApprovalStore` is for t
 from __future__ import annotations
 
 import json
-import os
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, replace
@@ -155,11 +154,14 @@ class PostgresApprovalStore:
         "id, thread_id, request, status, reviewer, reason, edited_args, created_at, decided_at"
     )
 
-    def __init__(self, dsn: str | None = None, clock: Clock = time.time) -> None:
-        import psycopg
+    def __init__(
+        self, dsn: str | None = None, clock: Clock = time.time, *, pool: Any = None
+    ) -> None:
+        from airline_agents.db import connector
 
         self._clock = clock
-        self._connect = lambda: psycopg.connect(dsn or os.environ["DATABASE_URL"], autocommit=True)
+        self.pool = pool
+        self._connect = connector(dsn, pool)
         with self._connect() as conn:
             conn.execute(self.TABLE)
 

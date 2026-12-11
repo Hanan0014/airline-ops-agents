@@ -160,11 +160,14 @@ class PostgresLedger:
         CREATE INDEX IF NOT EXISTS money_ledger_day ON money_ledger (day);
     """
 
-    def __init__(self, dsn: str | None = None, *, lock_wait: str = PAYOUT_LOCK_WAIT) -> None:
-        import psycopg
+    def __init__(
+        self, dsn: str | None = None, *, lock_wait: str = PAYOUT_LOCK_WAIT, pool: Any = None
+    ) -> None:
+        from airline_agents.db import connector
 
         self._lock_wait = lock_wait
-        self._connect = lambda: psycopg.connect(dsn or os.environ["DATABASE_URL"], autocommit=True)
+        self._connect = connector(dsn, pool)
+        self._own_connection = connector(dsn)  # the payout lock: never on a shared connection
         with self._connect() as conn:
             conn.execute(self.TABLE)
 
@@ -181,7 +184,7 @@ class PostgresLedger:
         record, released on exit (or by Postgres when the connection drops)."""
         import psycopg
 
-        with self._connect() as conn:
+        with self._own_connection() as conn:
             try:
                 conn.execute("SELECT set_config('lock_timeout', %s, false)", (self._lock_wait,))
                 conn.execute("SELECT pg_advisory_lock(%s)", (PAYOUT_LOCK_KEY,))

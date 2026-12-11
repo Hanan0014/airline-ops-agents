@@ -68,18 +68,14 @@ class NotPending(Exception):
 
 
 def postgres_checkpointer(dsn: str | None = None):
-    """A PostgresSaver on its own long-lived connection; `.setup()` creates its tables once."""
-    import psycopg
+    """A PostgresSaver on a connection pool shared by every conversation; `.setup()` creates
+    its tables once."""
     from langgraph.checkpoint.postgres import PostgresSaver
     from psycopg.rows import dict_row
 
-    conn = psycopg.connect(
-        dsn or os.environ["DATABASE_URL"],
-        autocommit=True,
-        prepare_threshold=0,
-        row_factory=dict_row,
-    )
-    saver = PostgresSaver(conn)
+    from airline_agents.db import connection_pool
+
+    saver = PostgresSaver(connection_pool(dsn, prepare_threshold=0, row_factory=dict_row))
     saver.setup()
     return saver
 
@@ -250,12 +246,14 @@ def build_live_runtime(
     idempotency keys all in DATABASE_URL; tools run on a copy of the τ² airline DB."""
     from airline_agents.agents.baseline import backend_tool_runner
     from airline_agents.agents.graph import build_multiagent_graph
+    from airline_agents.db import connection_pool
     from airline_agents.guardrails.idempotency import PostgresIdempotencyStore
     from airline_agents.guardrails.limits import PostgresLedger
     from airline_agents.hitl.approvals import PostgresApprovalStore
     from airline_agents.tools.tau2_adapter import Tau2Adapter
 
     dsn = dsn or os.environ["DATABASE_URL"]
+    stores = connection_pool(dsn)  # approvals, ledger, idempotency keys
     if policy is None:
         from tau2.domains.airline.environment import get_environment
 
@@ -267,7 +265,7 @@ def build_live_runtime(
         checkpointer=postgres_checkpointer(dsn),
         guardrails=True,
         approver=None,  # NEEDS_APPROVAL → interrupt → approvals table → API
-        ledger=PostgresLedger(dsn),
-        idempotency=PostgresIdempotencyStore(dsn),
+        ledger=PostgresLedger(dsn, pool=stores),
+        idempotency=PostgresIdempotencyStore(dsn, pool=stores),
     )
-    return LiveRuntime(graph, PostgresApprovalStore(dsn))
+    return LiveRuntime(graph, PostgresApprovalStore(dsn, pool=stores))

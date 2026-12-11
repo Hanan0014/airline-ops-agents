@@ -12,6 +12,7 @@ dependencies = [
     "uvicorn",
     "pydantic",
     "psycopg[binary]",
+    "psycopg-pool",
     "python-dotenv",
     "httpx",
     "tau2",
