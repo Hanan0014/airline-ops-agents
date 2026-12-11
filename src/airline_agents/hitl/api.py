@@ -158,7 +158,7 @@ def create_app(
     @app.post("/approvals/{approval_id}/decision", dependencies=guarded)
     def decide(approval_id: int, body: DecisionIn) -> dict[str, Any]:
         try:
-            record, nxt = runtime.decide(
+            record, next_pause = runtime.decide(
                 approval_id,
                 body.decision,
                 reviewer=body.reviewer,
@@ -169,7 +169,7 @@ def create_app(
             raise HTTPException(status_code=404, detail="no such approval") from exc
         except (AlreadyDecidedError, NotPendingError) as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
-        return {"approval": record.as_dict(), "next": nxt}
+        return {"approval": record.as_dict(), "next": next_pause}
 
     return app
 

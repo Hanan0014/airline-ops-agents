@@ -199,10 +199,10 @@ def make_tools_node(
         if guardrails and name == PLAN_TOOL:
             return answer_plan(state, agent, args, answer, extra, money_limits, ledger)
 
-        verdict = check_permission(agent, name)
-        if not verdict.allowed:
-            log_block(verdict)
-            return answer(f"Error: Permission denied. {verdict.reason}", [verdict.as_event()])
+        permission = check_permission(agent, name)
+        if not permission.allowed:
+            log_block(permission)
+            return answer(f"Error: Permission denied. {permission.reason}", [permission.as_event()])
 
         events: list[dict[str, str]] = []
         note = ""  # reviewer edit, shown before the result
@@ -260,14 +260,14 @@ def make_tools_node(
                     messages=state["messages"],
                     call_id=call["id"],
                 )
-                verdict_ = approver(request) if approver else interrupt(request)
-                choice = reviewer_decision(verdict_)
+                reviewed = approver(request) if approver else interrupt(request)
+                choice = reviewer_decision(reviewed)
                 review = {
                     "guardrail": "approval",
                     "action": REVIEW_ACTIONS[choice],
                     "rule_id": decision.rule_id,
-                    "reason": str(verdict_.get("reason", "")),
-                    "reviewer": str(verdict_.get("reviewer", "")),
+                    "reason": str(reviewed.get("reason", "")),
+                    "reviewer": str(reviewed.get("reviewer", "")),
                     "agent": agent,
                     "tool": name,
                 }
@@ -293,7 +293,7 @@ def make_tools_node(
                         "customer; do not retry the same call."
                     )
                 if choice == "edit":
-                    edited = verdict_.get("edited_args")
+                    edited = reviewed.get("edited_args")
                     if not isinstance(edited, dict) or not edited:
                         return halted(
                             "Error: the reviewer's edit had no arguments; nothing was done. Tell "
