@@ -20,7 +20,7 @@ STATUS = {"approve": "approved", "edit": "edited", "reject": "rejected", "timeou
 Clock = Callable[[], float]
 
 
-class AlreadyDecided(Exception):
+class AlreadyDecidedError(Exception):
     """The approval was already approved, edited, rejected or timed out."""
 
 
@@ -118,7 +118,7 @@ class InMemoryApprovalStore:
     def decide(self, approval_id, decision, *, reviewer, reason, edited_args=None):
         record = self._rows[approval_id]
         if record.status != "pending":
-            raise AlreadyDecided(f"approval {approval_id} is {record.status}")
+            raise AlreadyDecidedError(f"approval {approval_id} is {record.status}")
         record = replace(
             record,
             status=_status(decision),
@@ -242,5 +242,5 @@ class PostgresApprovalStore:
             current = self.get(approval_id)
             if current is None:
                 raise KeyError(approval_id)
-            raise AlreadyDecided(f"approval {approval_id} is {current.status}")
+            raise AlreadyDecidedError(f"approval {approval_id} is {current.status}")
         return self._record(row)

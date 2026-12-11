@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from pg import postgres_dsn
 
 from airline_agents.hitl.approvals import (
-    AlreadyDecided,
+    AlreadyDecidedError,
     InMemoryApprovalStore,
     PostgresApprovalStore,
 )
@@ -79,7 +79,7 @@ def test_a_request_is_decided_only_once(store_and_clock):
     store, _ = store_and_clock
     record = store.create(thread(), REQUEST)
     store.decide(record.id, "approve", reviewer="a", reason="")
-    with pytest.raises(AlreadyDecided):
+    with pytest.raises(AlreadyDecidedError):
         store.decide(record.id, "reject", reviewer="b", reason="")
 
 

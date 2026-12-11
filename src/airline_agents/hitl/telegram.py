@@ -23,8 +23,8 @@ from typing import Any, Protocol
 
 import httpx
 
-from airline_agents.hitl.approvals import AlreadyDecided, ApprovalRecord
-from airline_agents.hitl.runtime import NotPending
+from airline_agents.hitl.approvals import AlreadyDecidedError, ApprovalRecord
+from airline_agents.hitl.runtime import NotPendingError
 from airline_agents.observability.masking import mask_text
 
 log = logging.getLogger(__name__)
@@ -149,7 +149,7 @@ class TelegramChannel:
         except KeyError:
             self.api.answer_callback(callback_id, "No such approval.")
             return
-        except (AlreadyDecided, NotPending):
+        except (AlreadyDecidedError, NotPendingError):
             current = runtime.approvals.get(approval_id)
             status = current.status if current else "unknown"
             self.api.answer_callback(callback_id, f"Already decided: {status}.")

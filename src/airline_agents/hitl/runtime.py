@@ -38,7 +38,7 @@ from airline_agents.agents.baseline import start_input
 from airline_agents.guardrails.audit import AuditLog, audit_rows
 from airline_agents.hitl.approvals import (
     STATUS,
-    AlreadyDecided,
+    AlreadyDecidedError,
     ApprovalRecord,
     ApprovalStore,
     Clock,
@@ -68,7 +68,7 @@ class ApprovalListener(Protocol):
     def approval_decided(self, record: ApprovalRecord) -> None: ...
 
 
-class NotPending(Exception):
+class NotPendingError(Exception):
     """The thread is not waiting for this approval."""
 
 
@@ -144,7 +144,7 @@ class LiveRuntime:
             raise KeyError(approval_id)
         pause = self.current(record.thread_id)
         if pause is None or pause.get("kind") != "approval":
-            raise NotPending(f"thread {record.thread_id} is not paused for an approval")
+            raise NotPendingError(f"thread {record.thread_id} is not paused for an approval")
         if record.status != "pending" and _belongs(record, pause):
             return record, self._resume(record)  # stored earlier; its resume failed
         record = self.approvals.decide(
@@ -189,7 +189,7 @@ class LiveRuntime:
                         reason=f"no reviewer decision within {timeout_s / 60:g} minutes",
                     )
                 )
-            except (AlreadyDecided, NotPending):
+            except (AlreadyDecidedError, NotPendingError):
                 continue  # a reviewer decided in the meantime, or the run is not paused
         return resolved
 

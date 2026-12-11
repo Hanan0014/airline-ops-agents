@@ -231,7 +231,7 @@ def get_tracer() -> Tracer:
 # ---------------------------------------------------------------- tool spans
 
 
-class ToolCallFailed(Exception):
+class ToolCallFailedError(Exception):
     """Marks a tool span as ERROR; the agent still receives the error text as the tool result."""
 
 
@@ -251,12 +251,12 @@ def record_tool_call(config: RunnableConfig, name: str, args: dict[str, Any], re
     )
     run = manager.on_tool_start({"name": name}, json.dumps(args), inputs=args, name=name)
     if result.startswith("Error:"):
-        run.on_tool_error(ToolCallFailed(result))
+        run.on_tool_error(ToolCallFailedError(result))
     else:
         run.on_tool_end(result)
 
 
-class GuardrailBlocked(Exception):
+class GuardrailBlockedError(Exception):
     """Marks a guardrail span as ERROR in Langfuse so blocked actions are easy to find."""
 
 
@@ -285,7 +285,7 @@ def record_guardrail_event(
         {"name": name}, {"tool": event.get("tool"), "args": mask_data(args or {})}, name=name
     )
     if event["action"] == "BLOCK":
-        run.on_chain_error(GuardrailBlocked(event.get("reason", "blocked")))
+        run.on_chain_error(GuardrailBlockedError(event.get("reason", "blocked")))
     else:
         run.on_chain_end({"outcome": event["action"]})
 

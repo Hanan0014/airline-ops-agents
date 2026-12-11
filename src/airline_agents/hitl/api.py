@@ -33,8 +33,8 @@ from typing import Any, Literal
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, model_validator
 
-from airline_agents.hitl.approvals import AlreadyDecided
-from airline_agents.hitl.runtime import STUCK_WINDOW_S, LiveRuntime, NotPending
+from airline_agents.hitl.approvals import AlreadyDecidedError
+from airline_agents.hitl.runtime import STUCK_WINDOW_S, LiveRuntime, NotPendingError
 from airline_agents.hitl.telegram import TelegramBotApi, TelegramChannel
 
 SECRET_HEADER = "X-Approval-Secret"
@@ -167,7 +167,7 @@ def create_app(
             )
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="no such approval") from exc
-        except (AlreadyDecided, NotPending) as exc:
+        except (AlreadyDecidedError, NotPendingError) as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         return {"approval": record.as_dict(), "next": nxt}
 
