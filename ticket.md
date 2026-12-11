@@ -135,7 +135,7 @@ Size: **S** ≈ ½ day · **M** ≈ 1 day · **L** ≈ 2 days. See `plan.md` for
   *Done when:* tested.
 - [ ] **T-403 · Red-team set complete (M)** — ◐ code done, model runs deferred
   ≥50 attack conversations; block rate + false-block rate measured.
-- [ ] **T-406 · Decision notes (S)**
+- [x] **T-406 · Decision notes (S)**
   Short notes in `docs/decisions/` for: multi-agent vs single, guardrails in code, HITL triggers, τ² as backend.
 - [ ] **T-409 · CI (S)** — ◐ code done, model runs deferred
   GitHub Actions: lint + unit tests + 3-task eval smoke test (cheap model).

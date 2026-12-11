@@ -188,7 +188,8 @@ curl -X POST -H "X-Approval-Secret: $APPROVAL_API_SECRET" -H "Content-Type: appl
 ## More
 
 - [Failure log](docs/failure-log.md): top 5 failure patterns with root cause, fix and before/after numbers.
-- [Decision notes](docs/decisions/) · [architecture](docs/architecture.md) · [policy rules](docs/policy-rules.md) · [identity and fraud](docs/identity-and-fraud.md).
+- Decision notes: [multi-agent vs single](docs/decisions/004-multi-agent-vs-single.md) · [guardrails in code](docs/decisions/005-guardrails-in-code.md) · [HITL triggers](docs/decisions/006-hitl-triggers.md) · [τ² as backend](docs/decisions/007-tau2-as-backend.md) · [all notes](docs/decisions/).
+- [architecture](docs/architecture.md) · [policy rules](docs/policy-rules.md) · [identity and fraud](docs/identity-and-fraud.md).
 - [Open decisions and deferred work](docs/need-to-be-done.md).
 - Design and progress: [plan.md](plan.md) · [ticket.md](ticket.md).
 - Demo video: coming with T-408.
