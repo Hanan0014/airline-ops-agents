@@ -127,7 +127,7 @@ def main(
             f"({len(log)} requests). Its decisions are instant, so there is no time to decision."
         )
     else:
-        ids = args.only or [c for c, row in labels.items() if row["source"] == "scenario"]
+        ids = args.only or [c for c, row in labels.items() if row["source"] == "own"]
         predictions = [run_scenario(labels[c]) for c in ids]
         name = "escalation-scenarios"
         note = (

@@ -32,6 +32,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+from airline_agents.evals.cases import validate_cases
 from airline_agents.evals.metrics import INFRA_ERROR, percentile
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -57,6 +58,7 @@ DECISIONS = {
 
 def load_labels(path: str | Path = LABELS) -> dict[str, dict[str, Any]]:
     rows = [json.loads(line) for line in Path(path).read_text().splitlines() if line.strip()]
+    validate_cases(rows, str(path))
     return {row["id"]: row for row in rows}
 
 

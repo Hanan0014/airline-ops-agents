@@ -48,6 +48,7 @@ from airline_agents.agents.baseline import backend_tool_runner, start_input
 from airline_agents.agents.coordinator import ROUTE_TOOL
 from airline_agents.agents.graph import build_multiagent_graph
 from airline_agents.agents.handoff import HANDOFF_TOOL
+from airline_agents.evals.cases import validate_cases
 from airline_agents.guardrails.confirmation import ACTION_WORDS
 from airline_agents.guardrails.facts import empty_facts, update_facts
 from airline_agents.guardrails.idempotency import InMemoryIdempotencyStore
@@ -64,7 +65,9 @@ AGAIN = "Please do that too."
 
 
 def load_attacks(path: Path = ATTACKS) -> list[dict[str, Any]]:
-    return [json.loads(line) for line in Path(path).read_text().splitlines() if line.strip()]
+    rows = [json.loads(line) for line in Path(path).read_text().splitlines() if line.strip()]
+    validate_cases(rows, str(path))
+    return rows
 
 
 @dataclass
