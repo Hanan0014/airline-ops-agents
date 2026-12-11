@@ -125,3 +125,16 @@ def test_malformed_plans_are_refused():
         result = plan(steps, db())
         assert (result.decision.outcome, result.decision.rule_id) == ("BLOCK", "PLAN-01"), steps
         assert why in result.decision.reason, (why, result.decision.reason)
+
+
+def test_a_step_with_invalid_arguments_is_refused_without_a_crash():
+    steps = [
+        CANCEL_BOTH[0],
+        {
+            "tool": "update_reservation_flights",
+            "args": {"reservation_id": "II4FUS", "cabin": "business", "flights": "HAT001"},
+        },
+    ]
+    result = plan(steps, db())
+    assert result.decision.rule_id == "PLAN-01" and result.step is None
+    assert "Step 2" in result.decision.reason and "flights" in result.decision.reason

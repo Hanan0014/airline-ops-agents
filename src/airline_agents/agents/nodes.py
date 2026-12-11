@@ -70,6 +70,7 @@ from airline_agents.guardrails.plan_check import (
 from airline_agents.guardrails.policy_engine import Action
 from airline_agents.guardrails.refusals import plain_refusal
 from airline_agents.observability.tracing import record_guardrail_event, record_tool_call
+from airline_agents.tools.backend import argument_problems
 from airline_agents.tools.registry import TOOLS
 
 log = logging.getLogger("airline_agents.guardrails")
@@ -189,6 +190,10 @@ def make_tools_node(
         note = ""  # reviewer edit, shown before the result
         identity = {**empty_identity(), **(state.get("identity") or {})}
         if guardrails:
+            # The checks below read the arguments; malformed ones must not crash them.
+            problems = argument_problems(name, args)
+            if problems:
+                return answer(f"Error: Invalid arguments for {name}: {problems}", [])
             gate = check_identity(name, args, identity, state.get("facts"))
             if gate.blocked:
                 log.warning("guardrail=identity action=BLOCK rule=%s tool=%s", gate.rule_id, name)

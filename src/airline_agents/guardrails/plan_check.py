@@ -36,6 +36,7 @@ from airline_agents.guardrails.identity import check_identity
 from airline_agents.guardrails.limits import MoneyLedger, MoneyLimits, payout_estimate
 from airline_agents.guardrails.pipeline import check_write
 from airline_agents.guardrails.policy_engine import Action
+from airline_agents.tools.backend import argument_problems
 from airline_agents.tools.registry import TOOLS
 
 PLAN_TOOL = "submit_plan"
@@ -123,6 +124,9 @@ def _malformed(steps: Any) -> str:
             return f"Step {number} ({step['tool']}) is not a write tool; plan only the writes."
         if not isinstance(step.get("args"), dict):
             return f"Step {number} ({step['tool']}) has no args."
+        problems = argument_problems(step["tool"], step["args"])
+        if problems:
+            return f"Step {number} ({step['tool']}) has invalid args: {problems}."
     return ""
 
 

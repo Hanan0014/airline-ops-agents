@@ -67,3 +67,21 @@ def call_tool(backend: AirlineBackend, name: str, raw_args: dict[str, Any]) -> A
     except ValidationError as exc:
         raise ToolError(name, f"Invalid arguments: {exc}") from exc
     return getattr(backend, name)(args)
+
+
+def argument_problems(name: str, raw_args: Any) -> str:
+    """Why these arguments do not fit the tool's input model ("" when they do), in a short form
+    the model can act on. Values are left out: they may hold personal data."""
+    from airline_agents.tools.registry import TOOLS
+
+    spec = TOOLS.get(name)
+    if spec is None:
+        return f"unknown tool {name}"
+    try:
+        spec.input_model.model_validate(raw_args)
+    except ValidationError as exc:
+        return "; ".join(
+            f"{'.'.join(str(part) for part in error['loc']) or 'args'}: {error['msg']}"
+            for error in exc.errors()
+        )
+    return ""
