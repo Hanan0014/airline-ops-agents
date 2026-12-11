@@ -247,3 +247,34 @@ def test_call_with_invalid_args_raises_tool_error(backend):
 def test_call_with_unknown_tool_raises_tool_error(backend):
     with pytest.raises(ToolError, match="Unknown tool"):
         backend.call("delete_everything", {})
+
+
+def test_one_adapter_shared_by_many_threads_runs_one_tool_at_a_time():
+    """The live service shares one adapter (one in-memory DB) across request threads; τ²'s
+    tools read and then change it (gift card balances, seats), so calls must not overlap."""
+    import threading
+    import time
+
+    adapter = Tau2Adapter()
+    inside, most = 0, 0
+    guard = threading.Lock()
+    real = adapter._tools.get_user_details
+
+    def slow_lookup(**kwargs):
+        nonlocal inside, most
+        with guard:
+            inside += 1
+            most = max(most, inside)
+        time.sleep(0.05)
+        with guard:
+            inside -= 1
+        return real(**kwargs)
+
+    adapter._tools.get_user_details = slow_lookup
+    args = m.GetUserDetailsIn(user_id="mia_garcia_3833")
+    threads = [threading.Thread(target=adapter.get_user_details, args=(args,)) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert most == 1

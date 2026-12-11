@@ -2,13 +2,16 @@
 
 This is the only module in the tool layer that imports τ². Each adapter works on its own deep
 copy of the benchmark DB, so a session can book and cancel freely without touching db.json or
-another session; `reset()` restores the starting state.
+another session; `reset()` restores the starting state. The live service shares one adapter
+across request threads, so one tool call runs at a time: τ²'s tools read and then change the DB
+(gift card balances, seats) without locks of their own.
 
 Eval runs do not use this: there τ²'s orchestrator executes the tool calls itself.
 """
 
 from __future__ import annotations
 
+import threading
 import typing
 from functools import cache
 from pathlib import Path
@@ -43,23 +46,28 @@ def _load_db(path: str) -> FlightDB:
 class Tau2Adapter:
     def __init__(self, db_path: str | Path | None = None) -> None:
         self._initial = _load_db(str(db_path or AIRLINE_DB_PATH))
+        self._lock = threading.Lock()
         self.reset()
 
     def reset(self) -> None:
         """Throw away every change and start again from the initial DB."""
-        self._tools = AirlineTools(self._initial.model_copy(deep=True))
+        with self._lock:
+            self._tools = AirlineTools(self._initial.model_copy(deep=True))
 
     def call(self, name: str, raw_args: dict[str, Any]) -> Any:
         """Validate raw (LLM-produced) arguments, then run the tool by name."""
         return call_tool(self, name, raw_args)
 
     def _run(self, name: str, args: m.ToolInput) -> Any:
-        try:
-            result = getattr(self._tools, name)(**args.model_dump())
-        except _TAU2_ERRORS as exc:
-            raise ToolError(name, str(exc) or type(exc).__name__) from exc
-        # Converting through JSON also copies: callers can't mutate τ²'s DB objects.
-        return _RESULT_TYPES[name].validate_python(to_jsonable_python(result))
+        with self._lock:
+            try:
+                result = getattr(self._tools, name)(**args.model_dump())
+            except _TAU2_ERRORS as exc:
+                raise ToolError(name, str(exc) or type(exc).__name__) from exc
+            # Converting through JSON also copies: callers can't mutate τ²'s DB objects, and
+            # no other call can change them while they are copied.
+            plain = to_jsonable_python(result)
+        return _RESULT_TYPES[name].validate_python(plain)
 
     # READ
     def get_user_details(self, args: m.GetUserDetailsIn) -> m.User:
