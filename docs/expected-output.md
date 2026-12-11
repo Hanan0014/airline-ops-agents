@@ -73,7 +73,7 @@ Agent      : [get_reservation_details] [get_flight_status]  → airline-cancelle
 Guardrail  : cancel_reservation → NEEDS_APPROVAL  (LIM-01: refund $840 > MAX_REFUND_AUTO $100; the policy itself allows the cancel)
 Run        : ⏸ paused (LangGraph interrupt, state saved in Postgres)
 ```
-Approval card (API JSON; Telegram if built):
+Approval card (API JSON; also sent to Telegram when configured, T-307):
 ```json
 {
   "approval_id": "apr_0007",

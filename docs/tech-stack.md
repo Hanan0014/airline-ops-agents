@@ -17,7 +17,7 @@ Versions as installed on 2026-12-09. Related: [architecture.md](architecture.md)
 | Database | **PostgreSQL 16** + **psycopg** 3.3 + **langgraph-checkpoint-postgres** 3.2 | Durable checkpoints, approvals, audit log, idempotency |
 | Containers | **Docker Compose** | Postgres (and optional Ollama) with one command |
 | Approval API | **FastAPI** 0.165 + **Uvicorn** 0.54 | Pydantic-native, async, auto API docs |
-| Phone approvals (stretch) | **python-telegram-bot** 22.8 | Free push to phone with Approve/Reject buttons |
+| Phone approvals (stretch) | **Telegram Bot API over httpx** | Free push to phone with Approve/Reject buttons |
 | HTTP client | **httpx** 0.28 | Sync + async, timeouts |
 | Config | **python-dotenv** 1.2 | `.env` → environment variables |
 | Packaging | **uv** 0.13 | Fast installs, lockfile, Python version pinning |
@@ -213,9 +213,11 @@ Runs in Docker on host port **5433**.
 
 ---
 
-## 12. python-telegram-bot — approvals on the phone (stretch)
+## 12. Telegram Bot API — approvals on the phone (stretch)
 
-**What it is:** a Python library for Telegram's Bot API. **How we'd use it:** send an approval card (action, amount, rule, fraud signals) with **Approve / Reject** buttons that call the same decision path as the API (T-307). **Alternatives:** Slack (needs a workspace/app approval), email (no buttons, slow), a small web page (no push notification). **Why:** free, instant push to a phone, good demo moment. Cut first if time is short.
+**What it is:** Telegram's HTTP API for bots. **How we use it:** `hitl/telegram.py` sends an approval card (action, reservation, amount, passengers, rule and reason, the agent's summary) with **Approve / Reject** buttons that call the same decision path as the API (T-307), and long-polls for presses (no public URL). **Alternatives:** Slack (needs a workspace/app approval), email (no buttons, slow), a small web page (no push notification). **Why:** free, instant push to a phone, good demo moment.
+
+**Changed 2026-12-11:** planned with python-telegram-bot; built on plain httpx instead. The live runtime is synchronous and python-telegram-bot is async-only, so every send would have needed a bridge into its event loop. Four Bot API methods over httpx are simple, and tests fake them with `httpx.MockTransport`. The dependency was removed.
 
 ---
 

@@ -169,6 +169,15 @@ curl -X POST -H "X-Approval-Secret: $APPROVAL_API_SECRET" -H "Content-Type: appl
   -d '{"decision":"approve","reason":"eligible","reviewer":"me"}' localhost:8000/approvals/<id>/decision
 ```
 
+**Approvals on your phone (Telegram, optional):**
+1. Create a bot with [@BotFather](https://t.me/BotFather) and send it any message.
+2. Find your chat id from `https://api.telegram.org/bot<token>/getUpdates`.
+3. Set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_REVIEWER_CHAT_ID` in `.env`, then start the service
+   above.
+
+Each new approval then arrives as a card with Approve / Reject buttons. A press takes the same
+path as the API. Editing the arguments stays an API action.
+
 ## Limitations and what's next
 
 - **The final numbers are pending.** The test-split comparison has not run, and the baseline
@@ -181,7 +190,6 @@ curl -X POST -H "X-Approval-Secret: $APPROVAL_API_SECRET" -H "Content-Type: appl
 - **Keyword checks.** Some checks match the customer's words with patterns (cancellation reason,
   explicit yes). A miss on the cancellation reason goes to a reviewer rather than a block.
 - **Next:**
-  - Telegram approval card (T-307).
   - A tool that ranks flight options by price or duration (failure pattern 3).
   - Exposing the tool layer as an MCP server.
 

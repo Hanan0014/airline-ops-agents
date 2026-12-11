@@ -127,7 +127,7 @@ Size: **S** ≈ ½ day · **M** ≈ 1 day · **L** ≈ 2 days. See `plan.md` for
 - [ ] **T-305 · Plan check (S)**
   Multi-action plans validated as a whole before the first write.
   *Done when:* an inconsistent plan (e.g. refund without cancel) is blocked in a test.
-- [ ] **T-307 · Telegram approval card (M)**
+- [ ] **T-307 · Telegram approval card (M)** — ◐ code done, phone check needs your bot
   Telegram bot sends the approval card (action, reason, policy rule, amount, passenger, alternatives) with Approve / Reject buttons that call the T-306 decision path.
   *Done when:* you approve a refund from your phone and the agent finishes the conversation.
 - [x] **T-308 · Approval timeout & safe default (S)**
