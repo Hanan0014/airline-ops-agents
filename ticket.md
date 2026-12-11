@@ -124,7 +124,7 @@ Size: **S** ≈ ½ day · **M** ≈ 1 day · **L** ≈ 2 days. See `plan.md` for
 - [x] **T-206 · Idempotency (S)**
   Every write gets an idempotency key stored in Postgres; duplicates rejected.
   *Done when:* a retried refund is blocked in a test.
-- [ ] **T-305 · Plan check (S)**
+- [x] **T-305 · Plan check (S)**
   Multi-action plans validated as a whole before the first write.
   *Done when:* an inconsistent plan (e.g. refund without cancel) is blocked in a test.
 - [ ] **T-307 · Telegram approval card (M)** — ◐ code done, phone check needs your bot

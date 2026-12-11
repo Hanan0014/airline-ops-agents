@@ -122,6 +122,7 @@ flowchart TD
     A[Input: customer message or tool result] --> B[LLM step<br/>specialist prompt + history + its tools]
     B -->|text reply| R[Reply filter: mask PII] --> OUT1[Send to customer · end of turn]
     B -->|internal tool: handoff_to / route_to| H[Switch active agent] --> B2[New specialist continues same turn]
+    B -->|internal tool: submit_plan| PL[Plan check on simulated state<br/>approved plan kept in state] --> B
     B -->|read tool| X[Execute]
     B -->|write tool| G{Guardrail pipeline}
     G -->|ALLOW| X
@@ -149,6 +150,10 @@ flowchart TD
 | 6 | **Limits** — per action / conversation / day; steps; tool calls | NEEDS_APPROVAL / BLOCK | T-205 |
 | 7 | **Confirmation gate** — action summarised and customer said "yes" | BLOCK "confirm first" | T-204 |
 | 8 | **Fraud signals** — any signal → approval; ≥2 → block | NEEDS_APPROVAL / BLOCK | T-209 |
+
+With an approved plan (`submit_plan`, T-305), a write that is not the plan's next step is blocked
+(`PLAN-02`) right after the identity check. The plan itself runs checks 2–6 and 8 on every step
+against the simulated state of the earlier steps, before anything is written.
 
 Every check emits a Langfuse span and an audit-log row with rule id and reason (T-208).
 
@@ -257,7 +262,7 @@ src/airline_agents/
 | **Single agent with all tools** | Kept as **Experiment 1** (the baseline). Simple, but every write tool is always available and the whole policy is in one prompt. |
 | **Supervisor that re-routes every turn** | Extra LLM call per turn (cost, latency, free-tier quota) and context churn. We route once and use handoffs. |
 | **Swarm (agents hand off freely, no coordinator)** | Harder to reason about and trace; first-turn routing gets mixed into a specialist prompt. Our handoffs are swarm-like but bounded (at most 2 per customer turn, no ping-pong). |
-| **Plan-and-execute (planner writes a full plan, executor runs it)** | Customer conversations are interactive — requirements arrive turn by turn; a fixed upfront plan breaks. (Multi-action plan *checking* is kept as a stretch guardrail, T-305.) |
+| **Plan-and-execute (planner writes a full plan, executor runs it)** | Customer conversations are interactive — requirements arrive turn by turn; a fixed upfront plan breaks. Multi-action plans are only *checked*: the agent may submit one before dependent writes (T-305). |
 | **Guardrails in the prompt only** | Anti-goal: the LLM is never the last line of defence. Week 0 run: all 3 failures were writes the prompt said not to do. |
 | **More specialists (Disruption, Baggage, …)** | τ² has no tasks for them; more handoffs = more failure points. Disruption is post-MVP. |
 

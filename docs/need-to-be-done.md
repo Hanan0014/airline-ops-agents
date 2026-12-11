@@ -35,6 +35,7 @@ One trial needs ~14 agent LLM calls, so ~35 trials/day. One experiment is 30 tas
 | T-405 | Targeted re-run of the 11 failed baseline train tasks with the guarded agent, to measure the fixes for the top 5 failure patterns (docs/failure-log.md) as success rate, not only as blocked writes | replay numbers done without an LLM; re-run not done (11 tasks × 5 trials = 55 trials ≈ $1.80 paid, $0 local) |
 | T-409 | CI eval smoke job (3 train tasks × 1 trial, guarded agent), manual dispatch only | workflow ready; needs repo variables `DEV_MODEL`, `USER_SIM_MODEL` and secret `GEMINI_API_KEY` (free tier, ≈ 45 calls per run), or stays off |
 | T-307 | Telegram approval card on a real phone | code done and tested with a fake Bot API; needs a bot from @BotFather and `TELEGRAM_BOT_TOKEN` / `TELEGRAM_REVIEWER_CHAT_ID` in `.env` (steps in the README), then approve one refund from the phone |
+| T-305 | Does the model call `submit_plan` for dependent changes (mixed train tasks 7, 14, 23; the K1NW8N cancel-and-rebook route), and do plans stop half-done conversations? | code done; scripted tests only (plan check on the τ² data, order enforced in the graph) |
 
 **Options:**
 

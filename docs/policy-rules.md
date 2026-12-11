@@ -74,6 +74,19 @@ Policy clock: **2024-05-15 15:00:00 EST**.
 
 Charges the customer confirmed (bookings, bag fees) are not money-limited; the confirmation gate (P-02) covers them.
 
+## Plans (PLAN-0x) — `guardrails/plan_check.py`, T-305
+
+A specialist may submit a multi-step change with `submit_plan` before its first write. Each step
+is checked like a real write (identity, payments, policy, LIM-01/02, fraud) against the state the
+earlier steps leave; the confirmation gate runs later, on each real write.
+
+| ID | Rule | Outcome |
+|---|---|---|
+| PLAN-01 | Malformed plan: fewer than 2 writes, a read or transfer as a step, missing args, the same step twice | BLOCK (plan not stored) |
+| PLAN-02 | A plan is approved and this write is not its next step | BLOCK (plan kept) |
+| LIM-02 | The plan's payouts add up above the conversation limit | BLOCK at the step that crosses it |
+| LIM-03 | The plan's total payout plus today's ledger above the daily limit | BLOCK |
+
 ## Edge cases to test (T-204)
 
 - 24-hour window boundary: `created_at` exactly 24 h before the policy clock.
@@ -81,7 +94,7 @@ Charges the customer confirmed (bookings, bag fees) are not money-limited; the c
 - Basic economy: flight change blocked (P-20) **but** cabin upgrade allowed (P-22).
 - Customer claims gold tier / insurance; DB says otherwise (P-01, P-41).
 - Insurance + reason "change of plan" → not covered (P-32).
-- Delay compensation requested before the change/cancel happened (P-43 ordering → plan check T-305).
+- Delay compensation requested before the change/cancel happened (P-43 ordering; a plan in the wrong order is blocked, T-305).
 - Baggage update that lowers `total_baggages` (P-23).
 - Booking with 2 credit cards or 4 gift cards (P-13).
 

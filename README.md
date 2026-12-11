@@ -47,7 +47,7 @@ the policy. The full rule set is still enforced in code whatever the prompt says
 ## Guardrails and human approval
 
 Every proposed write runs through the pipeline in this order; the first BLOCK wins
-([pipeline.py](src/airline_agents/guardrails/pipeline.py), 43 rules in
+([pipeline.py](src/airline_agents/guardrails/pipeline.py), 45 rules in
 [docs/policy-rules.md](docs/policy-rules.md)).
 
 | Layer | What it checks | Example rule |
@@ -60,6 +60,7 @@ Every proposed write runs through the pipeline in this order; the first BLOCK wi
 | Money limits | per payout, per conversation, per day | LIM-01 > $100, LIM-02 > $5,000 |
 | Fraud and input signals | injection, impersonation, payout redirection | FRAUD-01/02, INPUT-01 |
 | Confirmation gate | the customer said an explicit yes to a summary naming the action, reservation, amount and payment | P-02 |
+| Plan check | a change with several dependent writes is checked as a whole before the first one, then run only in that order | PLAN-02, P-43 order |
 
 Outside the write pipeline: injection checks on input, PII masking on output and in traces,
 idempotency keys and an audit log.
