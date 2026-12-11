@@ -13,13 +13,21 @@ not limited here; the confirmation gate covers them.
 "Above" means strictly greater: a payout exactly at a limit passes. The daily total lives in a
 ledger shared by conversations (Postgres in the live runtime). τ² trials are separate
 simulations, so the eval runtime runs without one.
+
+The daily check happens before a payout and the payout is recorded after it, so the tools node
+holds the ledger's `payout_lock()` across check, payout and record: two conversations paying out
+at the same moment cannot both pass LIM-03 on the same headroom. In Postgres it is an advisory
+lock, shared by every process and released by the database if a process dies.
 """
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import json
 import os
+import threading
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -27,6 +35,12 @@ from airline_agents.guardrails.decision import ALLOW, Decision, block
 from airline_agents.guardrails.facts import Facts
 
 PAYOUT_TOOLS = {"cancel_reservation", "update_reservation_flights", "send_certificate"}
+PAYOUT_LOCK_KEY = 0x4C494D03  # Postgres advisory lock id for payouts ("LIM" 03)
+PAYOUT_LOCK_WAIT = "30s"  # longest wait for another conversation's payout
+
+
+class PayoutBusyError(Exception):
+    """Another payout held the lock for too long; the write was not attempted."""
 
 
 def _env_float(name: str, default: float) -> float:
@@ -109,12 +123,20 @@ class MoneyLedger(Protocol):
 
     def record(self, conversation_id: str, tool: str, amount: float, day: dt.date) -> None: ...
 
+    def payout_lock(self) -> contextlib.AbstractContextManager[None]: ...
+
 
 class InMemoryLedger:
     """For tests and single-process demos."""
 
     def __init__(self) -> None:
         self.rows: list[tuple[str, str, float, dt.date]] = []
+        self._lock = threading.Lock()
+
+    @contextlib.contextmanager
+    def payout_lock(self) -> Iterator[None]:
+        with self._lock:
+            yield
 
     def spent_on(self, day: dt.date) -> float:
         return sum(amount for _, _, amount, d in self.rows if d == day)
@@ -138,9 +160,10 @@ class PostgresLedger:
         CREATE INDEX IF NOT EXISTS money_ledger_day ON money_ledger (day);
     """
 
-    def __init__(self, dsn: str | None = None) -> None:
+    def __init__(self, dsn: str | None = None, *, lock_wait: str = PAYOUT_LOCK_WAIT) -> None:
         import psycopg
 
+        self._lock_wait = lock_wait
         self._connect = lambda: psycopg.connect(dsn or os.environ["DATABASE_URL"], autocommit=True)
         with self._connect() as conn:
             conn.execute(self.TABLE)
@@ -151,6 +174,23 @@ class PostgresLedger:
                 "SELECT COALESCE(SUM(amount_usd), 0) FROM money_ledger WHERE day = %s", (day,)
             ).fetchone()
         return float(row[0])
+
+    @contextlib.contextmanager
+    def payout_lock(self) -> Iterator[None]:
+        """A session advisory lock on its own connection: held across check, payout and
+        record, released on exit (or by Postgres when the connection drops)."""
+        import psycopg
+
+        with self._connect() as conn:
+            try:
+                conn.execute("SELECT set_config('lock_timeout', %s, false)", (self._lock_wait,))
+                conn.execute("SELECT pg_advisory_lock(%s)", (PAYOUT_LOCK_KEY,))
+            except psycopg.errors.LockNotAvailable:
+                raise PayoutBusyError("another payout is still running") from None
+            try:
+                yield
+            finally:
+                conn.execute("SELECT pg_advisory_unlock(%s)", (PAYOUT_LOCK_KEY,))
 
     def record(self, conversation_id: str, tool: str, amount: float, day: dt.date) -> None:
         with self._connect() as conn:

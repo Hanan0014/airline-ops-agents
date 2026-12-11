@@ -53,7 +53,13 @@ from airline_agents.guardrails.identity import (
     withhold_result,
 )
 from airline_agents.guardrails.input_checks import check_input
-from airline_agents.guardrails.limits import MoneyLedger, MoneyLimits, payout_from_result
+from airline_agents.guardrails.limits import (
+    PAYOUT_TOOLS,
+    MoneyLedger,
+    MoneyLimits,
+    PayoutBusyError,
+    payout_from_result,
+)
 from airline_agents.guardrails.output_mask import mask_reply
 from airline_agents.guardrails.permissions import BASELINE, check_permission, log_block
 from airline_agents.guardrails.pipeline import Approver, approval_request, check_write
@@ -159,6 +165,18 @@ def make_tools_node(
     idempotency: IdempotencyStore | None = None,
 ) -> Callable[[AgentState, RunnableConfig], dict[str, Any]]:
     def tools(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
+        """A payout holds the ledger's lock from the daily-limit check until it is recorded."""
+        call = state["messages"][-1].tool_calls[0]
+        if not (guardrails and ledger is not None and call["name"] in PAYOUT_TOOLS):
+            return run(state, config)
+        try:
+            with ledger.payout_lock():  # an approval pause leaves the block and releases it
+                return run(state, config)
+        except PayoutBusyError:
+            busy = "Error: another payout is being processed; nothing was done. Try again."
+            return {"messages": [ToolMessage(content=busy, tool_call_id=call["id"])]}
+
+    def run(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
         message = state["messages"][-1]
         call = message.tool_calls[0]
         agent = message.name or BASELINE

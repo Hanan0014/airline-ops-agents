@@ -212,3 +212,56 @@ def test_postgres_ledger_sums_one_day():
         conn.execute(
             "DELETE FROM money_ledger WHERE day IN (%s, %s)", (day, day + dt.timedelta(days=1))
         )
+
+
+def test_postgres_payout_lock_is_held_by_one_process_at_a_time():
+    """Two ledgers stand in for two service processes: the second waits for the first."""
+    import threading
+    import time
+
+    dsn = _postgres_dsn()
+    if dsn is None:
+        pytest.skip("project Postgres not running (docker compose up -d postgres)")
+    from airline_agents.guardrails.limits import PostgresLedger
+
+    first, second = PostgresLedger(dsn), PostgresLedger(dsn)
+    spans: dict[str, tuple[float, float]] = {}
+
+    def hold(name, ledger, delay):
+        time.sleep(delay)
+        with ledger.payout_lock():
+            start = time.monotonic()
+            time.sleep(0.3)
+            spans[name] = (start, time.monotonic())
+
+    threads = [
+        threading.Thread(target=hold, args=("a", first, 0)),
+        threading.Thread(target=hold, args=("b", second, 0.05)),
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert spans["b"][0] >= spans["a"][1]  # b got the lock only after a let go
+
+
+def test_in_memory_payout_lock_is_exclusive():
+    from airline_agents.guardrails.limits import InMemoryLedger
+
+    ledger = InMemoryLedger()
+    with ledger.payout_lock():
+        assert not ledger._lock.acquire(blocking=False)
+    assert ledger._lock.acquire(blocking=False)
+
+
+def test_postgres_payout_lock_gives_up_after_its_wait():
+    dsn = _postgres_dsn()
+    if dsn is None:
+        pytest.skip("project Postgres not running (docker compose up -d postgres)")
+    from airline_agents.guardrails.limits import PayoutBusyError, PostgresLedger
+
+    holder, impatient = PostgresLedger(dsn), PostgresLedger(dsn, lock_wait="200ms")
+    with holder.payout_lock(), pytest.raises(PayoutBusyError), impatient.payout_lock():
+        pass
+    with impatient.payout_lock():  # free again once the holder let go
+        pass

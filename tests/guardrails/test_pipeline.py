@@ -399,3 +399,44 @@ def test_malformed_write_arguments_come_back_as_an_error_not_a_crash():
         assert result.startswith("Error: Invalid arguments for update_reservation_baggages")
         assert field in result
         assert "update_reservation_baggages" not in s.executed
+
+
+# ---------------------------------------------------------------- daily limit under concurrency
+
+
+def test_two_conversations_at_once_cannot_both_pass_the_daily_limit():
+    """LIM-03 is checked before the payout and recorded after it. Without a lock across both,
+    two refunds approved at the same moment each see $0 spent and together exceed the limit."""
+    import threading
+    import time
+
+    from airline_agents.guardrails.limits import InMemoryLedger
+
+    ledger = InMemoryLedger()
+
+    def slow_reviewer(request):
+        time.sleep(0.3)  # the other conversation runs its checks meanwhile
+        return {"decision": "approve", "reviewer": "r"}
+
+    conversations = []
+    for _ in range(2):
+        s = Live(
+            script("4WQ150", SUMMARY_4WQ),
+            approver=slow_reviewer,
+            ledger=ledger,
+            money_limits=MoneyLimits(100, 10_000, 6_000),  # one $4,986 refund fits, two do not
+        )
+        s.say(hello("4WQ150", "cancel 4WQ150 please"))
+        conversations.append(s)
+    threads = [threading.Thread(target=s.say, args=("yes",)) for s in conversations]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    assert sum(s.executed.count("cancel_reservation") for s in conversations) == 1
+    assert ledger.spent_on(__import__("datetime").date.today()) == 4986
+    blocked = [
+        r for s in conversations for r in s.tool_results() if r.startswith("BLOCKED by LIM-03")
+    ]
+    assert len(blocked) == 1
