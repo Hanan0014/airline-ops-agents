@@ -9,7 +9,7 @@
 - Budget: free-tier LLM quota → every extra LLM call per turn costs eval capacity.
 
 ## Decision
-1. **Coordinator routes once**, then the chosen specialist stays active; specialists **hand off** to each other with a `HandoffContext` (max 3 handoffs, no ping-pong).
+1. **Coordinator routes once**, then the chosen specialist stays active; specialists **hand off** to each other with a `HandoffContext` (max 2 handoffs per customer turn, no ping-pong).
 2. **Two specialists**: Booking & Changes; Cancellations & Compensation. Each holds only its own write tools and its policy sections.
 3. **Guardrail pipeline in code** sits between a proposed tool call and its execution: permissions → identity/ownership → lookup-before-write → policy engine → payment rules → limits → confirmation gate → fraud signals. BLOCK feeds the reason back to the model; NEEDS_APPROVAL goes to HITL.
 4. **One graph, two runtimes**: in evals τ²-bench executes tools and a scripted reviewer approves; live, our executor runs tools via `AirlineBackend` and humans approve via `interrupt()` + API.

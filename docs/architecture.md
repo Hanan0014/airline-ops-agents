@@ -93,7 +93,7 @@ stateDiagram-v2
 - The coordinator runs **once** at the start (and again only if a specialist hands back with "out of my scope").
 - After routing, the chosen specialist stays **active** for the following turns — no extra routing LLM call per turn, no context loss.
 - A specialist that meets a request outside its tools calls `handoff_to(other, reason)`. The graph switches the active agent **within the same turn**; the customer just sees the conversation continue.
-- **Loop protection:** max 3 handoffs per conversation, no A→B→A in one turn; otherwise transfer to a human.
+- **Loop protection:** max 2 specialist handoffs per customer message (`MAX_HANDOFFS_PER_TURN`); a further handoff is refused and the agent must answer or transfer to a human.
 
 ### Shared state vs private state
 
