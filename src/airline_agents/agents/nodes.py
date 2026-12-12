@@ -26,12 +26,21 @@ import logging
 from collections.abc import Callable
 from typing import Any
 
-from langchain_core.messages import HumanMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
-from langgraph.types import interrupt
+from langgraph.types import Command, interrupt
 
-from airline_agents.agents.specialist import AgentState
+from airline_agents.agents.specialist import TRANSFER_TOOL, AgentState
 from airline_agents.guardrails.audit import masked_args
+from airline_agents.guardrails.escalation_rules import (
+    ask_text,
+    cannot_use_automation,
+    department,
+    human_request_step,
+    is_human_request,
+    priority,
+    transfer_record,
+)
 from airline_agents.guardrails.facts import empty_facts, facts_from_result, update_facts
 from airline_agents.guardrails.fraud import (
     action_signals,
@@ -61,7 +70,12 @@ from airline_agents.guardrails.limits import (
     payout_from_result,
 )
 from airline_agents.guardrails.output_mask import mask_reply
-from airline_agents.guardrails.permissions import BASELINE, check_permission, log_block
+from airline_agents.guardrails.permissions import (
+    BASELINE,
+    COORDINATOR,
+    check_permission,
+    log_block,
+)
 from airline_agents.guardrails.pipeline import Approver, approval_request, check_write
 from airline_agents.guardrails.plan_check import (
     NOT_PLANNABLE,
@@ -128,10 +142,15 @@ def make_customer_node(
         if result.flags:
             log.warning("guardrail=input risk=%s flags=%s", result.risk_level, result.flags)
             events.append(result.as_event())
-        identity, identity_events = evaluate_identity(
-            state.get("identity"), facts, [*customer_texts(state["messages"]), result.masked_text]
-        )
+        texts = [*customer_texts(state["messages"]), result.masked_text]
+        identity, identity_events = evaluate_identity(state.get("identity"), facts, texts)
         events += identity_events
+        asked = is_human_request(result.masked_text) or cannot_use_automation(result.masked_text)
+        requests = state.get("human_requests", 0) + int(asked)
+        step = None
+        if not state.get("handed_off"):
+            level, _ = priority(texts, facts or empty_facts())
+            step = human_request_step(result.masked_text, requests=requests, level=level)
         for event in events:
             record_guardrail_event(config, event)
         update: dict[str, Any] = {
@@ -141,6 +160,8 @@ def make_customer_node(
             "input_risk": result.risk_level,
             "identity": identity,
             "fraud_signals": signals_from_input(result.flags),
+            "human_requests": requests,
+            "human_step": step,
         }
         if events:
             update["guardrail_log"] = events
@@ -153,6 +174,58 @@ def customer_texts(messages: list[Any]) -> list[str]:
     return [
         m.content for m in messages if isinstance(m, HumanMessage) and isinstance(m.content, str)
     ]
+
+
+def human_request_node(state: dict[str, Any], config: RunnableConfig) -> Command:
+    """The human-request rule (T-612), decided in code on the customer's message: ask the reason
+    once (HUM-01), or transfer: 2nd request (HUM-02), P1 case (HUM-03), cannot use automation
+    (HUM-04). The transfer goes through the tools node, which attaches the transfer record."""
+    texts = customer_texts(state["messages"])
+    said = texts[-1] if texts else ""
+    requests = state.get("human_requests", 0)
+
+    def event(action: str, rule: str, reason: str) -> dict[str, str]:
+        logged = {
+            "guardrail": "escalation",
+            "action": action,
+            "rule_id": rule,
+            "reason": reason,
+            "agent": COORDINATOR,
+            "tool": TRANSFER_TOOL if action == "TRANSFER" else "",
+        }
+        record_guardrail_event(config, logged)
+        return logged
+
+    if state.get("human_step") == "ask":
+        reason = f"request {requests} for a person: asked what it is about"
+        return Command(
+            goto="customer",
+            update={
+                "messages": [AIMessage(content=ask_text(department(texts)), name=COORDINATOR)],
+                "human_step": None,
+                "guardrail_log": [event("ASK", "HUM-01", reason)],
+            },
+        )
+
+    level, why = priority(texts, state.get("facts") or empty_facts())
+    if level == "P1":
+        rule, reason = "HUM-03", f"P1 case ({why}): transferred at once"
+    elif cannot_use_automation(said):
+        rule, reason = "HUM-04", "the customer cannot use automation"
+    else:
+        rule, reason = "HUM-02", f"the customer asked for a person {requests} times"
+    call = {"name": TRANSFER_TOOL, "args": {"summary": reason}, "id": f"human_request_{requests}"}
+    return Command(
+        goto="tools",
+        update={
+            "messages": [AIMessage(content="", tool_calls=[call], name=COORDINATOR)],
+            "active_agent": "human",
+            "handed_off": True,
+            "human_step": None,
+            "transfer_reason": reason,
+            "guardrail_log": [event("TRANSFER", rule, reason)],
+        },
+    )
 
 
 def make_tools_node(
@@ -218,6 +291,26 @@ def make_tools_node(
                 return answer(
                     f"BLOCKED by {gate.rule_id}: {gate.reason}",
                     [gate.as_event("identity", agent, name)],
+                )
+            if name == TRANSFER_TOOL:  # every transfer carries the record (T-612)
+                record = transfer_record(
+                    customer_texts(state["messages"]),
+                    state.get("facts"),
+                    identity,
+                    summary=str(args.get("summary") or ""),
+                    reason=state.get("transfer_reason") or f"{agent} transferred the conversation",
+                )
+                args = {**args, "summary": record.render()}
+                extra["transfer"] = record.model_dump()
+                events.append(
+                    {
+                        "guardrail": "escalation",
+                        "action": "TRANSFER",
+                        "rule_id": "ESC-01",
+                        "reason": f"{record.priority} {record.department}: {record.reason}",
+                        "agent": agent,
+                        "tool": name,
+                    }
                 )
 
         plan = state.get("plan") if guardrails else None

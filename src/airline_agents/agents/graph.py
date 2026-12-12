@@ -7,6 +7,9 @@
               specialist  ─ tool call → tools → specialist ...
                           ─ text ───────────────→ customer
 
+With guardrails, a customer message that asks for a person first goes to `human_request`
+(T-612): ask the reason once, or transfer (2nd request, P1 case, cannot use automation).
+
 The coordinator runs until it has routed; after that the chosen specialist stays active for the
 following turns (docs/architecture.md §3). Each specialist has its own tools and only its own
 policy sections (agents/prompts.py). A specialist listed in `stubbed` is not built yet: routing
@@ -32,6 +35,7 @@ from airline_agents.agents.coordinator import make_coordinator_node
 from airline_agents.agents.nodes import (
     ToolRunner,
     after_specialist,
+    human_request_node,
     make_customer_node,
     make_tools_node,
 )
@@ -101,6 +105,11 @@ def active_agent(state: SharedState) -> str:
     return state.get("active_agent") or COORDINATOR
 
 
+def after_customer(state: SharedState) -> str:
+    """Guarded graph: the human-request rule first (T-612), then the active agent."""
+    return "human_request" if state.get("human_step") else active_agent(state)
+
+
 def build_multiagent_graph(
     model: ToolCallingModel,
     *,
@@ -153,7 +162,11 @@ def build_multiagent_graph(
 
     agents = [COORDINATOR, *SPECIALISTS, "human"]
     graph.add_edge(START, "customer")
-    graph.add_conditional_edges("customer", active_agent, agents)
+    if guardrails:
+        graph.add_node("human_request", human_request_node, destinations=("customer", "tools"))
+        graph.add_conditional_edges("customer", after_customer, [*agents, "human_request"])
+    else:
+        graph.add_conditional_edges("customer", active_agent, agents)
     graph.add_conditional_edges("tools", active_agent, agents)
     graph.add_edge("human", "customer")
     return graph.compile(checkpointer=checkpointer)

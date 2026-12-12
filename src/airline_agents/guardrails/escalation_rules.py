@@ -49,6 +49,16 @@ DEPARTMENTS = (
     "level1_general",
 )
 DEFAULT_DEPARTMENT = "level1_general"
+DEPARTMENT_NAMES = {
+    "reservations": "reservations",
+    "refunds_payments": "refunds and payments",
+    "baggage": "baggage",
+    "special_assistance": "special assistance",
+    "customer_relations": "customer relations",
+    "fraud_security": "fraud and security",
+    "level1_general": "customer support",
+}
+SOLVABLE_HERE = "bookings, changes, cancellations, bags or compensation"
 PRIORITY_NAMES = {"P1": "Critical", "P2": "Urgent", "P3": "Normal"}
 Priority = Literal["P1", "P2", "P3"]
 
@@ -224,6 +234,22 @@ def human_request_step(
     if is_human_request(text):
         return "transfer" if requests > MAX_HUMAN_DEFLECTIONS else "ask"
     return None
+
+
+def ask_text(dept: str) -> str:
+    """The one question on a first request: the reason (to route it) and an offer to solve it.
+    When the reason is already known, name the team instead of asking again."""
+    if dept == DEFAULT_DEPARTMENT:
+        return (
+            "I can connect you with a person. So I can send you to the right team, what is it "
+            f"about? If it's something I can do here ({SOLVABLE_HERE}), I can also sort it out "
+            "for you right now."
+        )
+    return (
+        f"I can connect you with our {DEPARTMENT_NAMES[dept]} team. If it's something I can do "
+        f"here ({SOLVABLE_HERE}), I can also sort it out for you right now. Shall I try, or "
+        "would you like the transfer?"
+    )
 
 
 class TransferRecord(BaseModel):

@@ -67,6 +67,10 @@ class AgentState(TypedDict, total=False):
     tool_calls_total: int
     handed_off: bool
     plan: dict[str, Any] | None  # approved multi-step plan: {"steps", "next"} (T-305)
+    human_requests: int  # requests for a person so far (T-612)
+    human_step: str | None  # "ask" | "transfer": what the human-request rule says now (T-612)
+    transfer_reason: str  # why the rule transfers, for the transfer record (T-612)
+    transfer: dict[str, Any] | None  # the transfer record sent with the transfer (T-612)
 
 
 class ToolCallingModel(Protocol):
