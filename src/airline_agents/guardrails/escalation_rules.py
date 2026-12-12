@@ -72,7 +72,8 @@ _ASK = re.compile(
     rf"[^.?!]{{0,40}}?\b{_WHO}\b",
     _I,
 )
-_BARE = re.compile(rf"^\W*{_WHO}s?\W*$", _I)
+_FILLER = r"(?:please|pls|plz|now|right now|asap|just|a|an|me|already)"
+_BARE = re.compile(rf"^\W*(?:{_FILLER}\W+)*{_WHO}s?(?:\W+{_FILLER})*\W*$", _I)
 _BOT = r"(?:bot|robot|machine|chatbot|ai|automated \w+|computer)"
 _BAD = r"(?:useless|stupid|pointless|dumb|worthless|not helping|garbage|hopeless)"
 _FRUSTRATED = re.compile(
