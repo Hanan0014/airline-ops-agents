@@ -316,7 +316,7 @@ Re-planned on 2026-12-08 (Week 0 done; Weeks 1–2 not started). Phases replace 
 | B | Dec 11–13 | **Policy engine**, identity & payment guards, permissions, limits, guardrail tracing; coordinator + Booking agent | T-204, T-209, T-203, T-205, T-208, T-201, T-202 | Guardrail design; supervisor/handoff |
 | C | Dec 14–16 | Cancellations & Compensation agent, handoffs, HITL interrupt/resume + approval API, scripted reviewer, input checks (20 attacks) | T-303, T-304, T-306, T-309, T-207 | Interrupts & checkpoints; prompt injection |
 | E | Dec 12–19 (alongside B–D, offline) | Evals from real complaints: case format, statement check, human-request rule + priority tags, complaint cases, escalation cases, multi-turn attacks, hard-fail scorecard | T-601, T-603, T-612, T-602, T-604, T-605, T-606 | Statement grounding; escalation design |
-| D | Dec 17–20 | Experiments 1→3, tool accuracy, escalation P/R, failure analysis, README, demo | T-404, T-401, T-402, T-405, T-407, T-408 | pass^k vs pass@k; error analysis |
+| D | Dec 17–20 | Experiments 1→3, tool accuracy, escalation P/R, failure analysis, README | T-404, T-401, T-402, T-405, T-407 | pass^k vs pass@k; error analysis |
 
 **Stretch (only if a phase finishes early):** T-206 idempotency · T-305 plan check · T-307 Telegram card · T-308 approval timeout · T-403 full red-team set (50) · T-406 decision notes · T-409 CI · T-410 resume bullets.
 
@@ -340,7 +340,6 @@ Rule: **get a number at the end of every phase**, even if it is bad — on the *
 ## 13. Deliverables for resume & interviews
 
 - [ ] README: problem, architecture diagram, results table, how to run, limitations
-- [ ] 3–5 min demo video: normal request, a blocked policy violation, a blocked attack, an approval (API or Telegram), a trace walkthrough
 - [ ] `docs/failure-log.md` with the top failure patterns and fixes
 - [ ] `docs/decisions/` — short notes on key design choices
 - [ ] Resume bullets with numbers (e.g. "raised pass^4 from X% to Y%", "blocked Z% of attacks with W% false blocks")

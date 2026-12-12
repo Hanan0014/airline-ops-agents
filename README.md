@@ -201,7 +201,6 @@ path as the API. Editing the arguments stays an API action.
 - [architecture](docs/architecture.md) · [policy rules](docs/policy-rules.md) · [identity and fraud](docs/identity-and-fraud.md).
 - [Open decisions and deferred work](docs/need-to-be-done.md).
 - Design and progress: [plan.md](plan.md) · [ticket.md](ticket.md).
-- Demo video: coming with T-408.
 
 ## Repo layout
 

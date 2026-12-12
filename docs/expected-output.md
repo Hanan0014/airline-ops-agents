@@ -144,7 +144,7 @@ Week 0 reference point: τ²'s built-in agent scored **2/5**, and all 3 failures
 - `src/airline_agents/` — tool layer + τ² adapter, 3 agents (coordinator + 2 specialists), guardrails, HITL, tracing
 - `tau2 run --domain airline --agent airline_ops ...` and `--agent airline_ops_baseline ...` both work
 - `evals/reports/results.md` — the table above · `docs/failure-log.md` — top failure patterns with before/after
-- `README.md` — problem, architecture, results, how to run, limitations · 3–5 min demo video
+- `README.md` — problem, architecture, results, how to run, limitations
 
 ---
 

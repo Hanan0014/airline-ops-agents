@@ -114,8 +114,6 @@ Size: **S** ≈ ½ day · **M** ≈ 1 day · **L** ≈ 2 days. See `plan.md` for
   Top 5 failure patterns from **train** traces, with root cause, fix and before/after metric in `docs/failure-log.md`. Test failures may be analysed only after final numbers are recorded; fixes from them are reported as a separate labelled run.
 - [ ] **T-407 · README final (M)** — ◐ code done, model runs deferred
   Problem, architecture diagram, results table, how to run, limitations, what's next.
-- [ ] **T-408 · Demo video (M)**
-  3–5 min: normal request · blocked policy violation · blocked attack · approval (API or Telegram) · trace walkthrough.
 
 ---
 
