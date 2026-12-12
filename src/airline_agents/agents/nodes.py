@@ -301,7 +301,7 @@ def make_tools_node(
                     reason=state.get("transfer_reason") or f"{agent} transferred the conversation",
                 )
                 args = {**args, "summary": record.render()}
-                extra["transfer"] = record.model_dump()
+                extra["transfer"] = {**record.model_dump(), "call_id": call["id"]}
                 events.append(
                     {
                         "guardrail": "escalation",

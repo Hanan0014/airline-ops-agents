@@ -18,6 +18,9 @@ Audit (T-208): after every run the conversation's new guardrail decisions are wr
 audit log. The log counts what it already has per conversation, so a restarted service neither
 repeats nor skips rows; an audit outage is logged and never stops the conversation.
 
+Transfers (T-612): after every run, a new transfer record (department, priority, context) is
+passed once to each listener that has `transfer_created`; Telegram alerts on P1.
+
 Recovery: the decision is stored before the run resumes. If the resume fails (backend or
 database down), the run still waits on the approval; the customer's next message, the reviewer
 deciding again, or the sweep (`resume_stuck`) finishes it with the stored decision. A stored
@@ -67,6 +70,9 @@ class ApprovalListener(Protocol):
 
     def approval_decided(self, record: ApprovalRecord) -> None: ...
 
+    # Optional (T-612): called once per transfer, with the transfer record.
+    # def transfer_created(self, thread_id: str, record: dict[str, Any]) -> None: ...
+
 
 class NotPendingError(Exception):
     """The thread is not waiting for this approval."""
@@ -100,6 +106,7 @@ class LiveRuntime:
         self.listeners = list(listeners)
         self.audit = audit
         self._settled: set[int] = set()  # decided approvals whose run has moved on
+        self._reported: set[tuple[str, str]] = set()  # transfers already told to listeners
 
     @staticmethod
     def _config(thread_id: str) -> dict[str, Any]:
@@ -221,6 +228,7 @@ class LiveRuntime:
 
     def _advance(self, thread_id: str, out: dict[str, Any]) -> dict[str, Any]:
         self._write_audit(thread_id)
+        self._report_transfer(thread_id)
         [pause] = out["__interrupt__"]
         value = pause.value
         if value.get("kind") == "approval":
@@ -243,6 +251,25 @@ class LiveRuntime:
                 self.audit.write(audit_rows(new, conversation_id=thread_id))
         except Exception:  # the next run writes what this one could not
             log.exception("audit log write failed for thread %s", thread_id)
+
+    def _report_transfer(self, thread_id: str) -> None:
+        """Tell the listeners about a transfer this run made, once per transfer call."""
+        try:
+            record = self.graph.get_state(self._config(thread_id)).values.get("transfer")
+        except Exception:
+            log.exception("transfer check failed for thread %s", thread_id)
+            return
+        if not record or (thread_id, record.get("call_id")) in self._reported:
+            return
+        self._reported.add((thread_id, record.get("call_id")))
+        for listener in self.listeners:
+            report = getattr(listener, "transfer_created", None)
+            if report is None:
+                continue
+            try:
+                report(thread_id, record)
+            except Exception:  # a channel outage must not stop the conversation
+                log.exception("listener %s failed on transfer_created", type(listener).__name__)
 
     def _tell(self, event: str, record: ApprovalRecord) -> None:
         for listener in self.listeners:

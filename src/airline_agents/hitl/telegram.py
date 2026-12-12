@@ -5,6 +5,8 @@ card with the action, reservation, amount, passengers, policy rule and reason, t
 agent gave the customer, and Approve / Reject buttons. A press goes through the same decision path
 as the approval API (`LiveRuntime.decide`); editing the arguments stays an API action, and the card
 says how. Whoever decides (button, API or timeout), the card is updated and loses its buttons.
+The card starts with the conversation's priority (T-612). A P1 transfer sends an alert to the
+same chat at once (`transfer_created`); other transfers send nothing here.
 
 Safety:
 - only presses from the reviewer chat count;
@@ -23,6 +25,7 @@ from typing import Any, Protocol
 
 import httpx
 
+from airline_agents.guardrails.escalation_rules import DEPARTMENT_NAMES, PRIORITY_NAMES
 from airline_agents.hitl.approvals import AlreadyDecidedError, ApprovalRecord
 from airline_agents.hitl.runtime import NotPendingError
 from airline_agents.observability.masking import mask_text
@@ -56,10 +59,12 @@ def render_card(record: ApprovalRecord) -> str:
     """The card text: what the reviewer needs to decide, nothing sensitive."""
     request = record.request
     args = request.get("args") or {}
-    lines = [
-        f"Approval #{record.id} needs a decision",
-        f"Action: {request.get('tool')} ({request.get('agent')} agent)",
-    ]
+    level = request.get("priority")
+    head = f"Approval #{record.id} needs a decision"
+    lines = [f"[{level} {PRIORITY_NAMES[level]}] {head}" if level in PRIORITY_NAMES else head]
+    if level in PRIORITY_NAMES and request.get("priority_reason"):
+        lines.append(f"Priority: {level} ({request['priority_reason']})")
+    lines.append(f"Action: {request.get('tool')} ({request.get('agent')} agent)")
     if args.get("reservation_id"):
         lines.append(f"Reservation: {args['reservation_id']}")
     if request.get("amount") is not None:
@@ -79,6 +84,28 @@ def render_card(record: ApprovalRecord) -> str:
         "",
         f"To edit the arguments, use the approval API: POST /approvals/{record.id}/decision",
     ]
+    return "\n".join(lines)
+
+
+def render_transfer(thread_id: str, record: dict[str, Any]) -> str:
+    """The alert for a transfer (T-612): who takes it, how urgent, and the context."""
+    level = record.get("priority", "P3")
+    dept = record.get("department", "level1_general")
+    lines = [
+        f"[{level} {PRIORITY_NAMES.get(level, '')}] Transfer to {DEPARTMENT_NAMES.get(dept, dept)}",
+        f"Conversation: {thread_id}",
+        f"Why: {_safe(str(record.get('reason', '')))}",
+    ]
+    if record.get("priority_reason"):
+        lines.append(f"Priority: {level} ({record['priority_reason']})")
+    lines.append(f"Verified user: {record.get('verified_user') or 'not verified'}")
+    if record.get("reservation_ids"):
+        lines.append(f"Reservations: {', '.join(record['reservation_ids'])}")
+    tried = record.get("tried_so_far") or []
+    lines.append(f"Tried: {'; '.join(tried) if tried else 'nothing yet'}")
+    summary = _safe(str(record.get("summary") or "")).strip()
+    if summary:
+        lines += ["", f'Agent summary: "{summary[:MAX_SUMMARY]}"']
     return "\n".join(lines)
 
 
@@ -110,6 +137,11 @@ class TelegramChannel:
             self.api.send_message(self.chat_id, render_outcome(record))
         else:
             self.api.edit_message(self.chat_id, message_id, render_outcome(record))
+
+    def transfer_created(self, thread_id: str, record: dict[str, Any]) -> None:
+        """P1 transfers alert the chat at once (T-612); the others go to the normal queue."""
+        if record.get("priority") == "P1":
+            self.api.send_message(self.chat_id, render_transfer(thread_id, record))
 
     # ------------------------------------------------------------ button presses
 

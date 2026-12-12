@@ -19,6 +19,7 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 
 from airline_agents.guardrails.confirmation import confirmation_gate
 from airline_agents.guardrails.decision import Decision
+from airline_agents.guardrails.escalation_rules import priority
 from airline_agents.guardrails.facts import Facts, empty_facts
 from airline_agents.guardrails.fraud import check_fraud
 from airline_agents.guardrails.limits import MoneyLedger, MoneyLimits, check_money
@@ -117,7 +118,8 @@ def approval_request(
     call_id: str = "",
 ) -> dict:
     """What a reviewer sees: action, rule and reason, amount, passengers, the summary the agent
-    gave the customer, and what they can do. `call_id` ties a stored approval to this pause."""
+    gave the customer, what they can do, and the conversation's priority (T-612). `call_id` ties
+    a stored approval to this pause."""
     facts = facts or empty_facts()
     amount = amount_usd(Action(tool, args), Context(facts=facts))
     people = args.get("passengers")
@@ -135,6 +137,10 @@ def approval_request(
         ),
         "",
     )
+    said = [
+        m.content for m in messages if isinstance(m, HumanMessage) and isinstance(m.content, str)
+    ]
+    level, why = priority(said, facts)
     alternatives = ["approve", "edit", "reject"]
     if tool in ALTERNATIVES:
         alternatives.append(ALTERNATIVES[tool])
@@ -152,6 +158,8 @@ def approval_request(
         ],
         "summary": summary,
         "alternatives": alternatives,
+        "priority": level,  # T-612: what the reviewer looks at first
+        "priority_reason": why,
     }
 
 
