@@ -11,6 +11,8 @@ Decision record: [decisions/002-architecture.md](decisions/002-architecture.md).
 flowchart LR
     C[Customer<br/>or τ² user sim] -->|message| CT[Customer turn<br/>input checks · identity re-check<br/>reply masked on the way out]
     CT -->|first turn| CO[Coordinator<br/>routes once · no writes]
+    CT -->|asks for a person · guarded| HR[Human-request rule · code<br/>ask the reason once → transfer<br/>P1 or no automation: at once]
+    HR -->|transfer| T
     CT -.->|later turns| BK & CX
     CO -->|route_to| BK[Booking & Changes<br/>ReAct]
     CO -->|route_to| CX[Cancellations & Compensation<br/>ReAct]
@@ -79,6 +81,8 @@ SharedState (one per conversation; LangGraph checkpoint)
 ├─ identity              verified user, how (name / reservation code), failed attempts
 ├─ input_risk · fraud_signals
 ├─ plan                  approved submit_plan steps and the next one (T-305)
+├─ human_requests · human_step · transfer   requests for a person, the rule's next step, the
+│                        transfer record: department, priority, reason, context (T-612)
 ├─ guardrail_log         every decision with rule id (→ audit log, Langfuse)
 └─ steps_this_turn · tool_calls_total · handed_off · llm_usage
 ```
@@ -137,6 +141,18 @@ checked in the specialist before it calls the LLM. A plan (`submit_plan`, T-305)
 written; the confirmation gate still runs on each real write.
 
 Every check emits a Langfuse span and an audit-log row with rule id and reason (T-208).
+
+### Human requests and transfers (T-612, guarded graph)
+
+Before any agent sees a customer message, code applies the human-request rule
+(`guardrails/escalation_rules.py`): the first request for a person gets one question
+(`HUM-01`; names the team when the reason is known), the second transfers (`HUM-02`). A P1 case
+(`HUM-03`) or a customer who cannot use automation (`HUM-04`) is transferred at once. Whoever
+transfers (this rule, the coordinator, a specialist, a loop limit), the tools node attaches a
+`TransferRecord` to the `transfer_to_human_agents` summary (`ESC-01`): department, priority
+P1/P2/P3, reason, verified user, reservations and what was tried. Priority and department are
+set by rules, never by the LLM. The live runtime passes each new record to its listeners;
+Telegram alerts at once on P1, and every approval card shows the conversation's priority.
 
 ---
 

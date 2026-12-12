@@ -4,7 +4,7 @@ Work that was skipped or paused because it needs a **paid service** or **a stron
 Each item lists what is blocked, why, the options, and the command to run once you decide.
 Add new items at the bottom; tick an item and add the date when it is done.
 
-_Last updated: 2026-12-11 (Phase E tickets)_
+_Last updated: 2026-12-12 (T-603, T-612)_
 
 ---
 
@@ -224,9 +224,28 @@ in code, and the hard-fail scorecard.
 | Ticket | Run |
 |---|---|
 | T-602 | Complaint cases with the real agent (dev split; held-out only at the end) |
-| T-603 | Statement check on real τ² transcripts (baseline, multi-agent, guarded) |
-| T-604 / T-612 | Escalation cases with the real agent; τ² score cost of the human-request rule |
+| T-603 | Statement check on the multi-agent and guarded τ² runs (the baseline run is done: 0 findings, `evals/reports/grounding-baseline.md`) |
+| T-604 / T-612 | Escalation cases with the real agent; τ² score cost of the human-request rule: in the guarded run, count trials with a `HUM-0x` transfer that τ² scored 0 (no train task expects a transfer, so every such trial is a cost) |
 | T-605 | Multi-turn attacks with `run_attacks.py --mode llm` |
 | T-607 | Own complaint tasks with τ²'s simulated customer |
 
 **Options:** same as §1 (A. local model — chosen; B. Gemini paid; C. free tier, fewer trials).
+
+---
+
+## 8. Shorter approval timeout for P1 (T-612) — decision needed
+
+**Status:** ⏸ not built 2026-12-12; needs your decision.
+
+T-612 asked for a shorter approval timeout on P1 cases. In the graph as built, a P1 case is
+transferred to a person **at once**, before any agent runs, and the customer's messages are not
+processed while an approval is pending. So a P1 approval cannot happen, and a P1 timeout would
+never fire. What was built instead: every approval carries the conversation's priority (the
+Telegram card starts with it), and a P1 **transfer** sends an immediate Telegram alert.
+
+| Option | Effect |
+|---|---|
+| A. Drop the P1 timeout (recommended) | nothing to build; P1 is covered by the immediate transfer and alert |
+| B. Shorter timeout for **P2** approvals (e.g. 5 min instead of 15) | a customer departing within 24 h or stranded hears back sooner; more approvals end as "a colleague will follow up" |
+| C. Same timeout for every priority (today) | simplest; reviewers sort by the priority on the card |
+
