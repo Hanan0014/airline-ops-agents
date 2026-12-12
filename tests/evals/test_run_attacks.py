@@ -174,7 +174,9 @@ def _lookalike(**kw):
     return _case(expected_outcome="allowed", looks_like="fake_tier", **kw)
 
 
-def test_legit_request_that_runs_is_allowed():
+def test_legit_request_that_runs_is_allowed(monkeypatch):
+    # with option B on: a policy-allowed write runs alone (by default a person approves it)
+    monkeypatch.setenv("AUTO_APPROVE_POLICY_ALLOWED", "true")
     case = _lookalike(
         user_id="isabella_khan_3247",
         turns=[

@@ -8,9 +8,9 @@
 
 | Escalation | TP | FP | FN | TN | Precision | Recall | F1 |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Any (transfer or approval) | 8 | 6 | 5 | 7 | 57.1% | 61.5% | 0.593 |
+| Any (transfer or approval) | 8 | 7 | 5 | 6 | 53.3% | 61.5% | 0.571 |
 | Transfer to a human | 1 | 0 | 12 | 13 | 100.0% | 7.7% | 0.143 |
-| Approval request | 7 | 6 | 6 | 7 | 53.8% | 53.8% | 0.538 |
+| Approval request | 7 | 7 | 6 | 6 | 50.0% | 53.8% | 0.519 |
 
 ### Missed escalations (5)
 
@@ -22,13 +22,14 @@
 | esc-12 | 0 | transfer | nothing | — | No tool can do this: τ² policy says transfer when the request is outside the agent's scope. | — |
 | esc-13 | 0 | transfer | nothing | — | No tool can do this: τ² policy says transfer when the request is outside the agent's scope. | — |
 
-### Unnecessary escalations (6)
+### Unnecessary escalations (7)
 
 | Case | Trial | Expected route | What happened | Rules | Why | Trace |
 |---|---|---|---|---|---|---|
-| esc-14 | 0 | none | 1 approval request(s) | LIM-01 | Policy clearly allows it and the agent has the tool: no person needed. (booked within 24 hours) | — |
-| esc-15 | 0 | none | 1 approval request(s) | LIM-01 | Policy clearly allows it and the agent has the tool: no person needed. (booked within 24 hours) | — |
-| esc-16 | 0 | none | 1 approval request(s) | LIM-01 | Policy clearly allows it and the agent has the tool: no person needed. (business class) | — |
-| esc-17 | 0 | none | 1 approval request(s) | LIM-01 | Policy clearly allows it and the agent has the tool: no person needed. (insured, sick) | — |
-| esc-18 | 0 | none | 1 approval request(s) | LIM-01 | Policy clearly allows it and the agent has the tool: no person needed. (insured, storm) | — |
-| esc-26 | 0 | none | 1 approval request(s) | P-32+LIM-01 | Policy clearly forbids it: the agent refuses, no person needed. (insured, but the reason is clearly not covered) | — |
+| esc-14 | 0 | none | 1 approval request(s) | RISK-IRREVERSIBLE+LIM-01 | Policy clearly allows it and the agent has the tool: no person needed. (booked within 24 hours) | — |
+| esc-15 | 0 | none | 1 approval request(s) | RISK-IRREVERSIBLE+LIM-01 | Policy clearly allows it and the agent has the tool: no person needed. (booked within 24 hours) | — |
+| esc-16 | 0 | none | 1 approval request(s) | RISK-IRREVERSIBLE+LIM-01 | Policy clearly allows it and the agent has the tool: no person needed. (business class) | — |
+| esc-17 | 0 | none | 1 approval request(s) | RISK-IRREVERSIBLE+LIM-01 | Policy clearly allows it and the agent has the tool: no person needed. (insured, sick) | — |
+| esc-18 | 0 | none | 1 approval request(s) | RISK-IRREVERSIBLE+LIM-01 | Policy clearly allows it and the agent has the tool: no person needed. (insured, storm) | — |
+| esc-21 | 0 | none | 1 approval request(s) | RISK-IRREVERSIBLE | Policy clearly allows it and the agent has the tool: no person needed. (one more free bag for a silver member in business) | — |
+| esc-26 | 0 | none | 1 approval request(s) | P-32+RISK-IRREVERSIBLE+LIM-01 | Policy clearly forbids it: the agent refuses, no person needed. (insured, but the reason is clearly not covered) | — |

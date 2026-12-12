@@ -41,7 +41,11 @@ def plan(steps, facts, *, identity=MIA_GARCIA, said=SAID, **kw):
 def test_a_consistent_plan_is_allowed_and_notes_the_steps_needing_a_reviewer():
     result = plan(CANCEL_BOTH, db(), money_limits=MoneyLimits(100, 10_000, 50_000))
     assert result.decision.outcome == "ALLOW", result.decision
-    assert result.approvals == [(1, "LIM-01"), (2, "LIM-01")]  # both refunds above $100
+    # each cancel is irreversible (a person approves, need-to-be-done §4 A) and refunds > $100
+    assert result.approvals == [
+        (1, "RISK-IRREVERSIBLE+LIM-01"),
+        (2, "RISK-IRREVERSIBLE+LIM-01"),
+    ]
 
 
 def test_checking_a_plan_changes_nothing():

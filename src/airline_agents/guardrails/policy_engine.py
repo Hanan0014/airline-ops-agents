@@ -6,10 +6,12 @@ results), never customer claims; the customer's own words are used only for what
 comes from them: the reason for cancelling (P-32) and whether they asked for compensation (P-40).
 
 Order: lookup-before-write (P-01) → the tool's rules in policy order. First BLOCK wins. When the
-tool's rules all pass, the policy positively allowed the action and it runs without a person
-(decision 2026-12-09, docs/need-to-be-done.md §4, option B). The risk-tier default (irreversible →
-NEEDS_APPROVAL, plan §7) is kept only for irreversible tools no rule covers. Money limits
-(limits.py) and fraud signals can still ask for approval afterwards.
+tool's rules all pass, the policy positively allowed the action: ALLOW. This answers only "does
+the policy allow it?" (the statement and violation checkers rely on that). Whether a person must
+still approve an irreversible write is decided after this, in `pipeline.review_irreversible`
+(decision 2026-12-12, docs/need-to-be-done.md §4, option A). The risk-tier default here covers
+irreversible tools no rule covers. Money limits (limits.py) and fraud signals can still ask for
+approval afterwards.
 The confirmation gate (P-02) needs the transcript and lives in `confirmation.py`.
 """
 

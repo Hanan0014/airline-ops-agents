@@ -12,6 +12,7 @@ passes the conversation's `identity` (guarded graphs always do).
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable, Sequence
 from typing import Any
 
@@ -25,6 +26,8 @@ from airline_agents.guardrails.fraud import check_fraud
 from airline_agents.guardrails.limits import MoneyLedger, MoneyLimits, check_money
 from airline_agents.guardrails.payments import check_payment
 from airline_agents.guardrails.policy_engine import Action, Context, amount_usd, check
+from airline_agents.tools.registry import TOOLS
+from airline_agents.tools.risk import RiskTier
 
 # Approval request -> {"decision": "approve"|"edit"|"reject"|"timed_out", "reviewer": str,
 # "reason": str, "edited_args"?: dict}. Older approvers may send {"approved": bool} instead
@@ -34,6 +37,33 @@ AUTO_REVIEWER = "auto (eval approver, approves everything)"
 
 
 SEVERITY = {"ALLOW": 0, "NEEDS_APPROVAL": 1, "BLOCK": 2}
+IRREVERSIBLE_RULE = "RISK-IRREVERSIBLE"
+
+
+def auto_approve_policy_allowed() -> bool:
+    """AUTO_APPROVE_POLICY_ALLOWED: let an irreversible write the policy engine allowed run
+    without a person (need-to-be-done §4, option B). Off by default: decision 2026-12-12 is
+    option A, a person approves every irreversible write until real runs show the engine can be
+    trusted."""
+    return os.getenv("AUTO_APPROVE_POLICY_ALLOWED", "").strip().lower() in ("1", "true", "yes")
+
+
+def review_irreversible(action: Action, decision: Decision) -> Decision:
+    """Plan §7: an irreversible write goes to a person, even when the policy allowed it."""
+    spec = TOOLS.get(action.tool)
+    irreversible = spec is not None and (
+        spec.irreversible or spec.risk_tier is RiskTier.WRITE_IRREVERSIBLE
+    )
+    if not irreversible or auto_approve_policy_allowed() or IRREVERSIBLE_RULE in decision.rule_id:
+        return decision
+    return combine(
+        decision,
+        Decision(
+            "NEEDS_APPROVAL",
+            IRREVERSIBLE_RULE,
+            f"{action.tool} cannot be undone; a reviewer approves it.",
+        ),
+    )
 
 
 def combine(first: Decision, second: Decision) -> Decision:
@@ -75,6 +105,7 @@ def check_write(
     decision = check(action, Context(facts=facts, customer_messages=said))
     if decision.blocked:
         return decision
+    decision = review_irreversible(action, decision)
     decision = combine(
         decision, check_money(action, facts, money_limits or MoneyLimits.from_env(), ledger=ledger)
     )
