@@ -61,6 +61,7 @@ uv run python scripts/failure_report.py baseline                     # T-106
 # T-303: cancellation/compensation tasks, then violations (target 0)
 uv run python evals/run_eval.py --agent airline_ops_guarded --split train --trials 5 --out guarded
 uv run python evals/check_violations.py guarded
+uv run python evals/check_grounding.py guarded                       # T-603: target 0 findings
 # T-304: the three mixed train tasks
 uv run python evals/run_eval.py --agent airline_ops --split train --task-ids 7 14 23 --trials 1 --out handoffs
 # T-309: approvals decided from ground truth; escalation log in evals/reports/escalations/hitl.jsonl

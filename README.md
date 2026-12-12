@@ -154,6 +154,7 @@ uv run python evals/run_eval.py --agent airline_ops_guarded --trials 5 --reviewe
 uv run python evals/run_attacks.py                 # red team + look-alikes (dev set)
 uv run python evals/run_escalation.py              # escalation precision/recall, own scenarios
 uv run python evals/check_violations.py guarded --all-writes --confirmation
+uv run python evals/check_grounding.py guarded   # amounts, deadlines, promises the agent invented
 uv run python evals/final_eval.py --dry-run        # the frozen test-split run (Exp 1→3)
 ```
 

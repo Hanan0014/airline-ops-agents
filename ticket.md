@@ -149,7 +149,7 @@ Size: **S** ≈ ½ day · **M** ≈ 1 day · **L** ≈ 2 days. See `plan.md` for
 - [x] **T-601 · Complaint types & case format (S)**
   `family`, `severity`, `track` (policy | law), `source`, noise tags on every hand-made case; `evals/complaints/README.md`.
   *Done when:* every existing case is tagged; tests still pass.
-- [ ] **T-603 · Check what the agent says (M)**
+- [x] **T-603 · Check what the agent says (M)**
   Amounts, deadlines and refund promises in agent messages must come from a tool result or the policy engine; certificate offered where a refund is owed = fail.
   *Done when:* invented-policy tests are flagged, correct ones pass; runs on an existing τ² run.
 - [ ] **T-612 · Human requests: routing & priority tags (M)**
