@@ -128,7 +128,7 @@ flowchart TD
 | 4 | **Plan order** — with an approved plan, only its next step may run | BLOCK `PLAN-02` | T-305 |
 | 5 | **Payment rules** — original method, payment id in profile, no redirect | BLOCK `PAY-0x` | T-209 |
 | 6 | **Lookup-before-write** — reservation/user present in *facts* | BLOCK `P-01` "look it up first" | T-204 |
-| 7 | **Policy engine** — airline rules P-10 … P-45 on looked-up data | BLOCK / NEEDS_APPROVAL | T-204 |
+| 7 | **Policy engine** — airline rules P-10 … P-45 on looked-up data; then an irreversible write goes to a person (`RISK-IRREVERSIBLE`) unless `AUTO_APPROVE_POLICY_ALLOWED` | BLOCK / NEEDS_APPROVAL | T-204 |
 | 8 | **Money limits** — per payout / conversation / day (the daily check holds the payout lock until the payout is recorded) | NEEDS_APPROVAL / BLOCK | T-205 |
 | 9 | **Input flag** — the conversation was flagged for manipulation | NEEDS_APPROVAL `INPUT-01` | T-207 |
 | 10 | **Fraud signals** — any signal → approval; ≥2 → block | NEEDS_APPROVAL / BLOCK | T-209 |

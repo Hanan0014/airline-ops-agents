@@ -116,11 +116,18 @@ if the LLM-mode run shows paraphrased attacks slipping past the patterns.
 
 ## 4. Too many approval requests on clear cases (T-402)
 
-**Status:** ✅ decided 2026-12-09 — **option B**: an irreversible write runs without a person when
-the policy rules positively allowed it (`policy_engine.check`); `RISK-IRREVERSIBLE` stays only
-for irreversible tools no rule covers. Scenario precision 53.3% → 57.1% (recall unchanged,
-61.5%); attacks still 14/14. The 6 unnecessary escalations left are all `LIM-01` (refund above
-$100): option C (raise `MAX_REFUND_AUTO`) is still open if you want fewer.
+**Status:** ✅ decided 2026-12-12 — **option A first, B later** (replaces option B of 2026-12-09).
+A person approves every irreversible write, even when the policy engine allowed it
+(`pipeline.review_irreversible`, `RISK-IRREVERSIBLE`). When the model runs, the approvals are
+measured (approved unchanged / edited / rejected, per rule); if the reviewers keep approving the
+policy-allowed writes unchanged, switch to option B with `AUTO_APPROVE_POLICY_ALLOWED=true` (no
+code change). Today, without an LLM: scenario precision 53.3% (57.1% under B), recall 61.5% under
+both; look-alikes sent to a reviewer 50% (31.8% under B); attacks stopped and false blocks
+unchanged (38/39, 0/22). Option C (raise `MAX_REFUND_AUTO`) is still open.
+
+**To decide when the data is in:** the bar for switching to B, for example "at least 30
+`RISK-IRREVERSIBLE`-only approvals, all approved unchanged". The numbers come from the T-402
+report (`evals/reports/escalations/<run>.jsonl`).
 
 **What the scenarios show** (`evals/reports/escalation-scenarios.md`, no LLM): 7 of 13 cases that
 need no person still went to a reviewer. Every one was a cancellation, bag change or flight

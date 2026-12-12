@@ -46,7 +46,8 @@ targeted re-run on the local model (docs/need-to-be-done.md §1, T-405 row). To 
   the write.
 - **Fix:** the policy engine checks every write against the real records before it runs
   (`0ccace4`; cancellation eligibility and compensation `0633182`; the "flown" fix `50bdc30`).
-  Policy-allowed irreversible writes run without approval (`d0d1506`).
+  Policy-allowed irreversible writes ran without approval from `d0d1506`; since 2026-12-12 a person
+  approves them again until real runs justify it (`AUTO_APPROVE_POLICY_ALLOWED`).
 - **Before → after:** 5 violating writes (P-32, P-31, P-43, P-15, P-20) → all 5 blocked in replay.
   The cost check: of the 26 writes τ² expects in these 22 tasks, **0** are blocked when replayed
   in order (with the customer's stated reason as the conversation text).

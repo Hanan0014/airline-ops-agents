@@ -70,9 +70,12 @@ idempotency keys and an audit log.
 - an insured cancellation without a clear health or weather reason (P-32);
 - a single fraud signal (FRAUD-01);
 - a conversation flagged for manipulation (INPUT-01);
-- an irreversible tool no rule covers.
+- every irreversible write (cancel, flight change, paid bags, certificate), even one the policy
+  allows (RISK-IRREVERSIBLE).
 
-Clear policy-allowed writes run without approval ([need-to-be-done §4](docs/need-to-be-done.md)).
+The last rule is the safe start ([need-to-be-done §4](docs/need-to-be-done.md), option A). Once
+real runs show the reviewers approve those writes unchanged, `AUTO_APPROVE_POLICY_ALLOWED=true`
+lets policy-allowed writes run alone (option B).
 
 In the live runtime the graph pauses with a durable LangGraph interrupt (checkpoint in Postgres),
 and a reviewer decides through the approval API. If nobody decides within

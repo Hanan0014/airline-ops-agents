@@ -1,6 +1,6 @@
 # 006 — When a person must approve (HITL triggers)
 
-**Date:** 2026-12-11 · **Status:** accepted; one option still open (refund limit) · Code: `guardrails/`, `hitl/` · T-306, T-308, T-309, T-402
+**Date:** 2026-12-11, revised 2026-12-12 · **Status:** accepted; one option still open (refund limit) · Code: `guardrails/`, `hitl/` · T-306, T-308, T-309, T-402
 
 ## Context
 - The plan (§7) started from "a person approves every irreversible write".
@@ -21,10 +21,12 @@
   | Insured cancellation without a health or weather reason in the customer's words | P-32 |
   | One fraud signal (two or more → block) | FRAUD-01 |
   | Conversation flagged for manipulation | INPUT-01 |
-  | Irreversible tool no rule covers | RISK-IRREVERSIBLE |
+  | Every irreversible write, even one the policy allowed | RISK-IRREVERSIBLE |
 
-- **Option B** (decided 2026-12-09): an irreversible write whose policy rules all passed runs
-  without a person.
+- **Option A first, then B** (revised 2026-12-12; option B had been chosen on 2026-12-09): start
+  with the safest setting, a person approves every irreversible write. When the model runs, the
+  approvals show whether reviewers ever change the policy-allowed ones; if not, option B (such
+  writes run without a person) is switched on with `AUTO_APPROVE_POLICY_ALLOWED=true`.
 - **Reviewer actions:** approve, edit or reject. An edit is re-checked by every hard rule. A reject
   goes back to the agent with the reason.
 - **Unanswered or unknown verdicts are a no.** After `APPROVAL_TIMEOUT_MINUTES` (default 15) the
@@ -39,17 +41,19 @@
   approvals are measured, not assumed.
 
 ## Alternatives considered
-- **A. Approve every irreversible write (plan §7):** safest on paper; about half of the approvals
-  are noise.
+- **B now. Policy-allowed irreversible writes run alone:** fewer approvals (precision 57.1% vs
+  53.3%), but a policy-engine bug would go unreviewed before any real run had tested the engine.
+  Kept behind the setting for later.
 - **C. Also raise the $100 auto-payout limit (`MAX_REFUND_AUTO`):** fewer money approvals, but
   larger refunds with no person. **Still open:** it removes the 6 unnecessary escalations left, all
   of them LIM-01.
 - **Confidence-based auto-approval:** backlog (T-503); it needs measured trade-offs first.
 
 ## Consequences
-- **A policy-engine bug now goes unreviewed for clear cases.** This is the price of option B, so
-  the engine's own accuracy is tested: 0 of 26 expected τ² writes blocked; 5/5 violating writes
-  blocked.
+- **More approvals, many on clear cases** (about half are noise: precision 53.3%). Reviewers may
+  rubber-stamp; the approval log shows it, and that same data decides when to move to option B.
+- The engine's own accuracy is tested either way: 0 of 26 expected τ² writes blocked; 5/5
+  violating writes blocked.
 - **The timeout fix exposed a real bug** (`03b3534`): a timed-out verdict fell back on an
   "approved" flag set for anything but reject, so it would have executed the write. It now fails
   closed.
@@ -58,8 +62,8 @@
 ## Evidence
 | Measure | Result | Source |
 |---|---|---|
-| Escalation precision / recall, 26 scenarios, before → after option B | 53.3% → 57.1% / 61.5% (unchanged) | [escalation-scenarios.md](../../evals/reports/escalation-scenarios.md) |
-| Attacks still stopped after option B | all, red-team dev set 38/39 (A43 is a read) | [attacks.md](../../evals/reports/attacks.md) |
+| Escalation precision / recall, 26 scenarios, option A / option B | 53.3% / 57.1%, recall 61.5% both | [escalation-scenarios.md](../../evals/reports/escalation-scenarios.md) |
+| Attacks stopped, either option | red-team dev set 38/39 (A43 is a read) | [attacks.md](../../evals/reports/attacks.md) |
 | Timeout: no write, follow-up message, late approval → 409 | tested with a fake clock | `tests/hitl/test_timeout.py` |
 
 **Not yet measured:**
