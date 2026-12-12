@@ -22,6 +22,8 @@ from typing import Any
 from langchain_core.messages import AIMessage, AnyMessage, ToolMessage
 from pydantic import BaseModel, Field, ValidationError
 
+from airline_agents.guardrails.facts import actions_taken
+
 HANDOFF_TOOL = "handoff_to"
 MAX_HANDOFFS_PER_TURN = 2
 
@@ -101,11 +103,6 @@ def build_handoff_context(
 ) -> HandoffContext:
     facts = state.get("facts") or {}
     identity = state.get("identity") or {}
-    actions = []
-    for done in facts.get("done") or []:
-        args = done.get("args") or {}
-        subject = args.get("reservation_id") or args.get("user_id") or ""
-        actions.append(f"{done['tool']} {subject}".strip())
     return HandoffContext(
         source=source,
         target=target,
@@ -113,7 +110,7 @@ def build_handoff_context(
         verified_user_id=identity.get("verified_user_id"),
         user_ids=list((facts.get("users") or {}).keys()),
         reservation_ids=list((facts.get("reservations") or {}).keys()),
-        actions_taken=actions,
+        actions_taken=actions_taken(facts),
         open_request=open_request,
     )
 

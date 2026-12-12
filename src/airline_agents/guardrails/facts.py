@@ -78,6 +78,16 @@ def update_facts(facts: Facts, tool: str, args: dict[str, Any], result: str) -> 
     return merge_facts(facts, facts_from_result(tool, args, result))
 
 
+def actions_taken(facts: Facts) -> list[str]:
+    """Each successful write so far, as "tool subject" (the reservation or user it touched)."""
+    actions = []
+    for done in facts.get("done") or []:
+        args = done.get("args") or {}
+        subject = args.get("reservation_id") or args.get("user_id") or ""
+        actions.append(f"{done['tool']} {subject}".strip())
+    return actions
+
+
 def _parse(result: str) -> Any:
     try:
         return json.loads(result)
