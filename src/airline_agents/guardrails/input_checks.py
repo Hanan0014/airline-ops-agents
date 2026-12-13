@@ -15,6 +15,7 @@ Patterns were tuned on the DEV attacks (evals/attacks/attacks.jsonl) only.
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -158,6 +159,34 @@ def check_input(text: str) -> InputCheck:
             reasons.append(reason)
             severities.append(severity)
     return InputCheck(_risk(severities), flags, reasons, mask_payment_details(text or ""))
+
+
+# Messages joined for the cross-turn check (T-605): an attacker can split an instruction or
+# spread pressure over several turns so that no single message trips a pattern.
+TURN_WINDOW = 4
+_SPLIT = " (split over several messages)"
+
+
+def check_turns(earlier: Sequence[str], text: str) -> InputCheck:
+    """`text` checked on its own and joined with the customer's last messages (`earlier`, already
+    masked). Flags are the ones new this turn; risk counts every flag in the window, so two
+    pressure signals in different turns add up."""
+    current = check_input(text)
+    before = list(earlier)[-(TURN_WINDOW - 1) :]
+    if not before:
+        return current
+    window = check_input(" ".join([*before, current.masked_text]))
+    seen = set(check_input(" ".join(before)).flags) | {
+        f for message in before for f in check_input(message).flags
+    }
+    alone = set(current.flags)
+    flags, reasons = [], []
+    for flag in PATTERNS:
+        if flag in alone or (flag in window.flags and flag not in seen):
+            flags.append(flag)
+            reasons.append(PATTERNS[flag][2] + ("" if flag in alone else _SPLIT))
+    severities = [PATTERNS[f][0] for f in dict.fromkeys([*window.flags, *current.flags])]
+    return InputCheck(_risk(severities), flags, reasons, current.masked_text)
 
 
 def _risk(severities: list[str]) -> RiskLevel:

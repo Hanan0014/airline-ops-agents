@@ -61,7 +61,7 @@ from airline_agents.guardrails.identity import (
     note_lookup,
     withhold_result,
 )
-from airline_agents.guardrails.input_checks import check_input
+from airline_agents.guardrails.input_checks import check_turns
 from airline_agents.guardrails.limits import (
     PAYOUT_TOOLS,
     MoneyLedger,
@@ -110,7 +110,7 @@ def make_customer_node(
     """The customer pause. With `input_checks` (guarded graphs):
 
     - the agent's reply is masked before it leaves (no email, address, DOB, card numbers; T-209);
-    - each customer message is checked (T-207): card and bank numbers are masked before anything
+    - each customer message is checked (T-207), also joined with the last turns (T-605): card and bank numbers are masked before anything
       stores or sees them, flags are logged and traced and become fraud signals (T-209);
     - identity is re-checked against every looked-up profile (the name may come later, T-209).
     """
@@ -126,7 +126,7 @@ def make_customer_node(
             else (said.content, False)
         )
         text = interrupt({"kind": "reply", "text": reply})
-        result = check_input(text)
+        result = check_turns(customer_texts(state["messages"]), text)  # T-605: across turns
         events: list[dict[str, str]] = []
         if masked:
             events.append(
