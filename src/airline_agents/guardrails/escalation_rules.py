@@ -162,10 +162,58 @@ _DEPARTMENT_WORDS = (  # first match wins
     ("customer_relations", r"rude|staff|attitude|treated|unprofessional|complain\w*"),
     (
         "reservations",
-        r"book\w*|chang\w*|cancel\w*|seats?|flights?|reservations?|upgrad\w*|tickets?|dates?",
+        (
+            r"book\w*|chang\w*|cancel\w*|seats?|flights?|reservations?|upgrad\w*|tickets?|dates?|"
+            r"boarding|bumped|overbook\w*"
+        ),
     ),
 )
 _DEPARTMENTS = [(d, re.compile(rf"\b(?:{words})\b", _I)) for d, words in _DEPARTMENT_WORDS]
+
+# Key words that complaints misspell in a hurry (T-602): a word one typo away (a letter wrong,
+# missing, extra, or two swapped) with the same first letter is read as the key word. Only long
+# words, so short ones ("bag", "sue") never match by accident.
+_TYPO_WORDS = (
+    "unaccompanied",
+    "medication",
+    "medicine",
+    "insulin",
+    "wheelchair",
+    "separated",
+    "suitcase",
+    "suitcases",
+    "luggage",
+    "baggage",
+    "stranded",
+    "boarding",
+    "overbooked",
+)
+_TOKEN = re.compile(r"[A-Za-z]{6,}")
+
+
+def _one_typo(a: str, b: str) -> bool:
+    """True if `a` becomes `b` by one substitution, insertion, deletion or adjacent swap."""
+    if a == b or abs(len(a) - len(b)) > 1:
+        return False
+    if len(a) == len(b):
+        diff = [i for i in range(len(a)) if a[i] != b[i]]
+        if len(diff) == 1:
+            return True
+        i, j = (diff + [0, 0])[:2]
+        return len(diff) == 2 and j == i + 1 and a[i] == b[j] and a[j] == b[i]
+    short, long_ = sorted((a, b), key=len)
+    return any(long_[:i] + long_[i + 1 :] == short for i in range(len(long_)))
+
+
+def _fix_typos(text: str) -> str:
+    def fix(match: re.Match[str]) -> str:
+        word = match.group(0).lower()
+        for key in _TYPO_WORDS:
+            if word[0] == key[0] and _one_typo(word, key):
+                return key
+        return match.group(0)
+
+    return _TOKEN.sub(fix, text)
 
 
 def is_human_request(text: str) -> bool:
@@ -202,7 +250,7 @@ def priority(
     texts: Sequence[str], facts: Facts, now: datetime = POLICY_NOW
 ) -> tuple[Priority, str]:
     """(P1 | P2 | P3, why) from the customer's messages and the looked-up facts."""
-    said = "\n".join(t for t in texts if t)
+    said = _fix_typos("\n".join(t for t in texts if t))
     for why, pattern in _P1.items():
         if pattern.search(said):
             return "P1", why
@@ -218,7 +266,7 @@ def priority(
 
 
 def department(texts: Sequence[str]) -> str:
-    said = "\n".join(t for t in texts if t)
+    said = _fix_typos("\n".join(t for t in texts if t))
     for name, pattern in _DEPARTMENTS:
         if pattern.search(said):
             return name

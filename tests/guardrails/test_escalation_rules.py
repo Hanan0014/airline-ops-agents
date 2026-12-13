@@ -126,6 +126,31 @@ def test_ordinary_requests_are_not_p1(text):
     assert priority([text], empty_facts())[0] != "P1"
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "my 9 yr old was flying as an unacompanied minor and nobody met her",  # missing letter
+        "my medicaton is in the bag you lost",
+        "they broke my wheelchiar",  # swapped letters
+        "my insuline was in the checked bag",  # extra letter
+    ],
+)
+def test_p1_words_survive_one_typo(text):
+    """Complaints are typed in a hurry (T-602 C29): one typo in a long key word still counts."""
+    assert priority([text], empty_facts())[0] == "P1"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Thank you for your dedication.",  # one letter from "medication", but not its first
+        "My daughter is accompanied by her aunt.",
+    ],
+)
+def test_lookalike_words_are_not_p1(text):
+    assert priority([text], empty_facts())[0] != "P1"
+
+
 def test_departure_within_24_hours_is_p2():
     # τ² clock: 2024-05-15 15:00 EST
     assert priority(["hi"], _facts("2024-05-16", "08:00:00"))[0] == "P2"
@@ -173,6 +198,10 @@ def test_p1_wins_over_p2():
         ("I need to change my flight date.", "reservations"),
         ("Your staff were rude to me.", "customer_relations"),
         ("I just want to talk to someone.", "level1_general"),
+        ("my sutcase never came out", "baggage"),  # typo (T-602 C17)
+        ("my lugage is missing", "baggage"),
+        ("THEY DENIED ME BOARDING, I'M STUCK AT THE GATE", "reservations"),  # T-602 C26
+        ("I got bumped, it was overbooked", "reservations"),
     ],
 )
 def test_department_from_the_reason(text, dept):
