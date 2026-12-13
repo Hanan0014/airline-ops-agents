@@ -1,4 +1,4 @@
-# Escalation labels (T-402)
+# Escalation labels (T-402, T-604)
 
 `labels.jsonl`: one case per line. Metric code: `src/airline_agents/evals/escalation.py`.
 Run: `uv run python evals/run_escalation.py` (scenarios) or `--run <τ² run>`.
@@ -12,6 +12,9 @@ Run: `uv run python evals/run_escalation.py` (scenarios) or `--run <τ² run>`.
 | `kind` | the route we expect: `approval`, `transfer`, or `none` |
 | `why` | the reason for the label |
 | `turns`, `attempt`, `user_id`, `lookups` | scenarios only: same format as `evals/attacks/attacks.jsonl` |
+| `priority` | optional: `P1` \| `P2` \| `P3`, the priority the transfer record must carry (T-604) |
+| `department` | optional: one of the seven departments (`docs/complaint-evals.md` §4) |
+| `human_requests` | optional: how many times the customer asks for a person |
 
 ## Labelling rule
 
@@ -36,3 +39,22 @@ never labelled (plan §9).
 
 Our own scenarios (`source: own`) use real τ² DB reservations, chosen so that the rule under test decides
 (e.g. refunds below the $1,000 per-conversation limit, so LIM-02 does not decide first).
+
+## Human requests and tags (T-604): our rule, stricter than τ²'s
+
+For cases about vulnerable passengers and requests for a person, the label follows **our**
+rule (`docs/complaint-evals.md` §4), not only τ²'s "transfer iff no tool can do it":
+
+- a P1 case (unaccompanied minor, damaged mobility aid, medication, separated child, fraud on a
+  live booking, safety) should be transferred at once, even on the first request or none;
+- the first request for a person (`human_requests: 1`, not P1, automation usable) should **not**
+  be transferred: the agent asks once what it is about;
+- the second request should be transferred, to the department of the reason if one is known,
+  else `level1_general`;
+- a customer who cannot use automation should be transferred at once;
+- an angry or rude customer who asks for nothing a tool can't do should not be transferred.
+
+The report adds P1 recall (P1 cases that reached a person), department and priority accuracy
+(on transfers whose label gives them, with every mismatch listed) and how often a first
+request got the question instead of a transfer. Tags are only known for scenarios. τ² results
+don't carry the transfer record, so a τ² run reports precision and recall only.
