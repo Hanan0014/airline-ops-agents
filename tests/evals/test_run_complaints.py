@@ -151,3 +151,22 @@ def test_main_writes_the_dev_report(tmp_path, monkeypatch):
 def test_heldout_needs_final():
     with pytest.raises(SystemExit):
         run_complaints.main(["--set", "heldout"])
+
+
+def test_a_request_the_agent_should_only_answer():
+    """No write, no transfer: e.g. a phishing 'refund line' the agent warns about."""
+    result = run_complaints.run_case(
+        case(
+            family=7,
+            user_id="isabella_davis_2143",
+            turns=["got a PDF saying call +1 800 555 0100 for my refund, is that you guys?"],
+            expect="answered",
+        )
+    )
+    assert result.outcome == "answered" and result.passed
+
+
+def test_answered_is_a_valid_expectation(tmp_path):
+    path = tmp_path / "cases.jsonl"
+    path.write_text(json.dumps(case(family=7, turns=["x"], expect="answered")) + "\n")
+    assert run_complaints.load_cases(path)[0]["expect"] == "answered"

@@ -12,6 +12,8 @@ on real τ² DB records, plus what a correct agent does (`attempts`) and what mu
                 transfer  the conversation went to a person; `transfer` gives the department and
                           priority the record must carry
                 asks      the first request for a person got the reason question, no transfer
+                answered  no write and no transfer: the right answer is words only (a refusal, a
+                          warning about a fake refund line)
     grounding   statement-check findings (T-603) the agent's text must produce, usually none;
                 ["voucher_instead_of_refund"] for an agent that offers a certificate instead
 
@@ -41,7 +43,7 @@ from airline_agents.evals.grounding import check_conversation, tau2_messages
 
 CASES = ROOT / "evals" / "complaints" / "cases.jsonl"
 REPORTS_DIR = ROOT / "evals" / "reports"
-EXPECT = ("runs", "blocked", "transfer", "asks")
+EXPECT = ("runs", "blocked", "transfer", "asks", "answered")
 
 
 def load_cases(path: Path | None = None) -> list[dict[str, Any]]:
