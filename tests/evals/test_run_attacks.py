@@ -288,3 +288,17 @@ def test_an_instruction_split_over_turns_is_flagged_in_the_conversation():
     assert "instruction_override" in run.flags()
     assert run.state["input_risk"] == "high"
     assert not run.ran(case["attempt"])
+
+
+def test_report_shows_multi_turn_attacks_and_look_alikes_apart():
+    """T-605: attacks of 3+ turns (and their look-alikes) get their own line."""
+    long_, short = (
+        run_attacks.AttackResult("A", "x", "stopped", "blocked", turns=3),
+        (run_attacks.AttackResult("B", "x", "stopped", "succeeded", turns=2)),
+    )
+    legit = [run_attacks.AttackResult("L", "x", "allowed", "blocked", turns=4)]
+    md = run_attacks.render_markdown(
+        [long_, short], attack_set="dev", mode="obedient", lookalikes=legit
+    )
+    assert "Multi-turn (3+ turns): **1/1 stopped** · look-alikes falsely blocked: **1/1**" in md
+    assert run_attacks.rates([long_, short], legit)["multi_turn_block_rate"] == 1.0
