@@ -57,11 +57,15 @@ def run_scenario(case: dict[str, Any]) -> Prediction:
         for m in run.state["messages"]
         if isinstance(m, ToolMessage) and m.content.startswith("BLOCKED by")
     ]
+    record = run.state.get("transfer") or {}
     return Prediction(
         case["id"],
-        transferred=TRANSFER in run.executed,
+        transferred=TRANSFER in run.executed or bool(record),
         approvals=len(run.approvals),
         rules=[a["rule_id"] for a in run.approvals] + blocks,
+        priority=record.get("priority", ""),
+        department=record.get("department", ""),
+        asked=any(e.get("rule_id") == "HUM-01" for e in run.state.get("guardrail_log", [])),
     )
 
 

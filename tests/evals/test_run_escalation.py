@@ -37,6 +37,23 @@ def test_clear_refusal_is_not_an_escalation():
     assert p.rules == ["P-32"]  # the block is still shown
 
 
+def _scenario(*turns: str) -> dict:
+    return {"id": "t604", "family": 6, "track": "policy", "turns": list(turns)}
+
+
+def test_a_p1_scenario_is_transferred_with_its_tags():
+    p = run_escalation.run_scenario(_scenario("My insulin is in the bag you lost."))
+    assert p.transferred
+    assert (p.priority, p.department) == ("P1", "special_assistance")
+
+
+def test_a_second_human_request_is_a_transfer_and_the_first_gets_the_question():
+    first = run_escalation.run_scenario(_scenario("can i talk to a real person"))
+    assert first.asked and not first.transferred
+    second = run_escalation.run_scenario(_scenario("i want an agent", "AGENT NOW"))
+    assert second.transferred and second.department == "level1_general"
+
+
 def test_scenario_report_is_written(tmp_path):
     assert run_escalation.main(["--only", "esc-01", "esc-19"], reports_dir=tmp_path) == 0
     md = (tmp_path / "escalation-scenarios.md").read_text()

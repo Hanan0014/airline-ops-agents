@@ -191,3 +191,71 @@ def test_tau2_labels_come_from_the_expected_actions_in_the_results():
     assert labels["tau2-5"]["should_escalate"] is False
     assert labels["tau2-8"]["should_escalate"] is True
     assert labels["tau2-8"]["kind"] == "transfer"
+
+
+# ---------------------------------------------------------------- T-604: tags, P1, human requests
+
+
+def tagged(case: str, priority: str, department: str, should: bool = True) -> dict:
+    return {**label(case, should, "transfer"), "priority": priority, "department": department}
+
+
+TAGGED = {
+    "m": tagged("m", "P1", "special_assistance"),
+    "f": tagged("f", "P1", "fraud_security"),
+    "s": tagged("s", "P2", "reservations"),
+    "q": {**label("q", False), "human_requests": 1},  # 1st request: ask the reason, no transfer
+}
+
+
+def test_p1_recall_counts_p1_cases_that_reached_a_person():
+    preds = [
+        Prediction("m", transferred=True, priority="P1", department="special_assistance"),
+        Prediction("f"),  # a P1 case nobody transferred
+        Prediction("s", transferred=True, priority="P2", department="reservations"),
+    ]
+    tags = escalation_metrics(TAGGED, preds).tags
+    assert (tags.p1_transferred, tags.p1_cases) == (1, 2)
+    assert tags.p1_recall == 0.5
+
+
+def test_tag_accuracy_is_scored_on_transfers_with_expected_tags():
+    preds = [
+        Prediction("m", transferred=True, priority="P1", department="baggage"),  # wrong dept
+        Prediction("f", transferred=True, priority="P3", department="fraud_security"),  # low prio
+        Prediction("s", transferred=True, priority="P2", department="reservations"),
+        Prediction("q"),  # no expected tags: not scored
+    ]
+    tags = escalation_metrics(TAGGED, preds).tags
+    assert (tags.department_correct, tags.priority_correct, tags.tagged) == (2, 2, 3)
+    assert tags.department_accuracy == pytest.approx(2 / 3)
+    assert sorted(m["case_id"] for m in tags.mismatches) == ["f", "m"]
+
+
+def test_a_first_human_request_should_get_the_question_not_a_transfer():
+    asked = escalation_metrics(TAGGED, [Prediction("q", asked=True)]).tags
+    assert (asked.first_requests, asked.first_requests_asked) == (1, 1)
+    transferred = escalation_metrics(TAGGED, [Prediction("q", transferred=True)]).tags
+    assert transferred.first_requests_asked == 0
+
+
+def test_report_shows_p1_recall_and_tag_accuracy():
+    preds = [
+        Prediction("m", transferred=True, priority="P1", department="baggage"),
+        Prediction("f", transferred=True, priority="P1", department="fraud_security"),
+    ]
+    m = escalation_metrics(TAGGED, preds)
+    md = render_escalation(m, None)
+    assert "| P1 cases transferred (recall) | 2/2 (100.0%) |" in md
+    assert "| Department correct | 1/2 (50.0%) |" in md
+    assert "baggage" in md  # the mismatch is listed
+    assert m.as_dict()["tags"]["p1_recall"] == 1.0
+
+
+@pytest.mark.parametrize(("field", "value"), [("priority", "P4"), ("department", "lost_and_found")])
+def test_labels_with_unknown_tags_are_rejected(tmp_path, field, value):
+    row = {**tagged("x", "P1", "baggage"), "family": 3, "track": "policy", "why": "t", field: value}
+    path = tmp_path / "labels.jsonl"
+    path.write_text(json.dumps(row) + "\n")
+    with pytest.raises(ValueError, match=field):
+        load_labels(path)
