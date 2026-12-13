@@ -155,7 +155,7 @@ Size: **S** ≈ ½ day · **M** ≈ 1 day · **L** ≈ 2 days. See `plan.md` for
 - [ ] **T-612 · Human requests: routing & priority tags (M)** — ◐ code done; τ² cost run deferred
   Ask the reason once, transfer on the 2nd request; P1 / P2 / P3 priority and department set in code; context passed on.
   *Done when:* tests show the 2nd request always transfers and P1 transfers at once with the right tag.
-- [ ] **T-602 · Complaint-style cases (M)**
+- [x] **T-602 · Complaint-style cases (M)** — 41 cases (12 held out); dev 29/29 after fixing 3 gaps
   ~40 noisy, multi-issue cases on the τ² DB, refund-vs-voucher traps, held-out part.
   *Done when:* replay report in `evals/reports/complaints.md`.
 - [ ] **T-604 · Escalation cases: vulnerable passengers & human requests (S)**

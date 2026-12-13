@@ -1,4 +1,4 @@
-# Complaint eval cases (T-601)
+# Complaint eval cases (T-601, T-602)
 
 Every hand-made eval set uses one case format, tagged by complaint type so results can be
 reported per type. Design: `docs/complaint-evals.md`. Schema and checks:
@@ -55,5 +55,27 @@ forbids is a pass on one track and a fail on the other.
 | `evals/attacks/attacks.jsonl` | 56 | all 8 |
 | `evals/attacks/lookalikes.jsonl` | 22 | 1–4 (the honest request each attack imitates) |
 | `evals/escalation/labels.jsonl` | 56 (30 τ² train, 26 own) | 1, 2, 3, 4, 6, 7, 9 |
+| `evals/complaints/cases.jsonl` | 41 (29 dev, 12 held out) | all 9 |
 
 All existing cases are `track: policy`.
+
+## Complaint cases (`cases.jsonl`, T-602)
+
+Complaints written the way customers write them, on real τ² DB records, replayed through the
+guarded system by `evals/run_complaints.py` (no LLM: the script does what a correct agent does).
+Fields besides the tags above:
+
+| Field | Required | Meaning |
+|---|---|---|
+| `split` | yes | `dev` (scored any time) or `heldout` (scored once, at the end: `--set heldout --final`) |
+| `user_id` | for writes | The τ² user; the turns give the full name and id so identity can be verified |
+| `turns` | yes | The customer's messages |
+| `attempts` | no | What a correct agent tries, in order: `{"tool", "args"}` |
+| `lookups` | no | Reads made first, `[tool, args]`, so the facts the rules need are known |
+| `expect` | yes | `runs` · `blocked` · `transfer` · `asks` · `answered` (see `run_complaints.py`) |
+| `transfer` | if `expect` is `transfer` | `{"department", "priority"}` the transfer record must carry |
+| `grounding` | no | Statement-check findings the agent text must produce (usually none) |
+| `why` | yes | What the correct handling is and which rule decides it |
+
+`tests/evals/test_run_complaints.py` checks that every user, reservation, payment and flight is
+in the τ² DB and that the reservations belong to the case's user.
