@@ -4,7 +4,7 @@ Work that was skipped or paused because it needs a **paid service** or **a stron
 Each item lists what is blocked, why, the options, and the command to run once you decide.
 Add new items at the bottom; tick an item and add the date when it is done.
 
-_Last updated: 2026-12-12 (T-603, T-612)_
+_Last updated: 2026-12-14 (decisions on §4, §6b, §8 and the T-612 coordinator gap)_
 
 ---
 
@@ -125,9 +125,9 @@ code change). Today, without an LLM: scenario precision 53.3% (57.1% under B), r
 both; look-alikes sent to a reviewer 50% (31.8% under B); attacks stopped and false blocks
 unchanged (38/39, 0/22). Option C (raise `MAX_REFUND_AUTO`) is still open.
 
-**To decide when the data is in:** the bar for switching to B, for example "at least 30
-`RISK-IRREVERSIBLE`-only approvals, all approved unchanged". The numbers come from the T-402
-report (`evals/reports/escalations/<run>.jsonl`).
+**Bar for switching to B** (✅ decided 2026-12-14): at least **30** approvals whose only reason
+is `RISK-IRREVERSIBLE`, **every one approved unchanged** (no edit, no reject). The numbers come
+from the T-402 report (`evals/reports/escalations/<run>.jsonl`).
 
 **What the scenarios show** (`evals/reports/escalation-scenarios.md`, no LLM): 7 of 13 cases that
 need no person still went to a reviewer. Every one was a cancellation, bag change or flight
@@ -150,8 +150,9 @@ there will be low as well.
 | C. Raise `MAX_REFUND_AUTO` (e.g. to $500) | fewer money approvals | larger refunds without a person |
 | D. B + C | fewest approvals | both risks |
 
-**Still open:** C (raise `MAX_REFUND_AUTO`) — say if you want it. Rerun
-`uv run python evals/run_escalation.py` after any change.
+**Option C** (✅ decided 2026-12-14): keep `MAX_REFUND_AUTO` at **$100**. It changes nothing while
+option A is active; revisit it with the switch to B, using how often `LIM-01` refunds are approved
+unchanged. Rerun `uv run python evals/run_escalation.py` after any change.
 
 ---
 
@@ -203,7 +204,8 @@ may get confused).
 | B. Accept the reservation's route (e.g. "IAH to DEN") instead of its id | passes tasks 12 and 33 | a summary could name the wrong trip of the same route |
 | C. Accept "your reservation" when only one reservation was looked up | passes when there is no ambiguity | weaker for customers with several trips |
 
-**b) Prompt and tool fixes for patterns 3–5.** ✅ Decided 2026-12-09: **A.** Patterns 4 and 5 are done (booking prompt, `agents/booking.py`; scripted test of the K1NW8N cancel-and-rebook route). Pattern 3 (`rank_flights`) stays open. All are measured by the T-405 re-run (§1).
+**b) Prompt and tool fixes for patterns 3–5.** ✅ Decided 2026-12-09: **A.** Patterns 4 and 5 are done (booking prompt, `agents/booking.py`; scripted test of the K1NW8N cancel-and-rebook route). Pattern 3 (`rank_flights`): ✅ decided 2026-12-14, build it **after the Phase E tickets, before
+the code is frozen** for the final run, so the T-405 re-run measures it. All are measured by the T-405 re-run (§1).
 
 | Pattern | Proposed fix | Size |
 |---|---|---|
@@ -240,9 +242,10 @@ in code, and the hard-fail scorecard.
 
 ---
 
-## 8. Shorter approval timeout for P1 (T-612) — decision needed
+## 8. Shorter approval timeout for P1 (T-612)
 
-**Status:** ⏸ not built 2026-12-12; needs your decision.
+**Status:** ✅ decided 2026-12-14 — **one timeout for every priority** (15 min,
+`APPROVAL_TIMEOUT_MINUTES`); no P1 timeout is built.
 
 T-612 asked for a shorter approval timeout on P1 cases. In the graph as built, a P1 case is
 transferred to a person **at once**, before any agent runs, and the customer's messages are not

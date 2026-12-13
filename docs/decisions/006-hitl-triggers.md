@@ -1,6 +1,6 @@
 # 006 — When a person must approve (HITL triggers)
 
-**Date:** 2026-12-11, revised 2026-12-12 · **Status:** accepted; one option still open (refund limit) · Code: `guardrails/`, `hitl/` · T-306, T-308, T-309, T-402
+**Date:** 2026-12-11, revised 2026-12-12 and 2026-12-14 · **Status:** accepted · Code: `guardrails/`, `hitl/` · T-306, T-308, T-309, T-402
 
 ## Context
 - The plan (§7) started from "a person approves every irreversible write".
@@ -25,8 +25,10 @@
 
 - **Option A first, then B** (revised 2026-12-12; option B had been chosen on 2026-12-09): start
   with the safest setting, a person approves every irreversible write. When the model runs, the
-  approvals show whether reviewers ever change the policy-allowed ones; if not, option B (such
-  writes run without a person) is switched on with `AUTO_APPROVE_POLICY_ALLOWED=true`.
+  approvals show whether reviewers ever change the policy-allowed ones. The bar (decided
+  2026-12-14): at least 30 approvals whose only reason is `RISK-IRREVERSIBLE`, all approved
+  unchanged; then option B (such writes run without a person) is switched on with
+  `AUTO_APPROVE_POLICY_ALLOWED=true`.
 - **Reviewer actions:** approve, edit or reject. An edit is re-checked by every hard rule. A reject
   goes back to the agent with the reason.
 - **Unanswered or unknown verdicts are a no.** After `APPROVAL_TIMEOUT_MINUTES` (default 15) the
@@ -45,8 +47,9 @@
   53.3%), but a policy-engine bug would go unreviewed before any real run had tested the engine.
   Kept behind the setting for later.
 - **C. Also raise the $100 auto-payout limit (`MAX_REFUND_AUTO`):** fewer money approvals, but
-  larger refunds with no person. **Still open:** it removes the 6 unnecessary escalations left, all
-  of them LIM-01.
+  larger refunds with no person. Kept at $100 (2026-12-14); revisited with the switch to B.
+- **One timeout per priority** (shorter for P1 or P2): not built (2026-12-14). P1 cases are
+  transferred before any approval exists; every priority keeps 15 minutes.
 - **Confidence-based auto-approval:** backlog (T-503); it needs measured trade-offs first.
 
 ## Consequences

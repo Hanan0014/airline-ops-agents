@@ -152,7 +152,7 @@ Size: **S** ≈ ½ day · **M** ≈ 1 day · **L** ≈ 2 days. See `plan.md` for
 - [x] **T-603 · Check what the agent says (M)**
   Amounts, deadlines and refund promises in agent messages must come from a tool result or the policy engine; certificate offered where a refund is owed = fail.
   *Done when:* invented-policy tests are flagged, correct ones pass; runs on an existing τ² run.
-- [ ] **T-612 · Human requests: routing & priority tags (M)** — ◐ code done; P1 timeout needs your decision, τ² cost run deferred
+- [ ] **T-612 · Human requests: routing & priority tags (M)** — ◐ code done; τ² cost run deferred
   Ask the reason once, transfer on the 2nd request; P1 / P2 / P3 priority and department set in code; context passed on.
   *Done when:* tests show the 2nd request always transfers and P1 transfers at once with the right tag.
 - [ ] **T-602 · Complaint-style cases (M)**
