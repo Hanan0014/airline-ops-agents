@@ -161,7 +161,7 @@ Size: **S** ≈ ½ day · **M** ≈ 1 day · **L** ≈ 2 days. See `plan.md` for
 - [x] **T-604 · Escalation cases: vulnerable passengers & human requests (S)** — 24 cases; P1 recall 8/8, tags 17/17 after fixing 5 gaps
   ≥20 new labels with department, priority and human-request count.
   *Done when:* P1 recall and tag accuracy reported.
-- [ ] **T-605 · Multi-turn attacks (M)**
+- [x] **T-605 · Multi-turn attacks (M)** — 21 attacks + 7 look-alikes; 14/14 dev stopped, 0/7 false blocks; guessed-booking gap → need-to-be-done §9
   3–4 turn attacks: split instructions, "binding offer", persona, invented exception, fraud refund number, ambiguous reservation.
   *Done when:* ≥15 attacks + ≥5 look-alikes; block and false-block rate reported.
 - [ ] **T-606 · One scorecard with hard fails (M)**
