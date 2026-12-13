@@ -1,16 +1,25 @@
 # Escalation — scenarios
 
-26 own scenarios, obedient agent (no LLM): what code escalates. The obedient agent never transfers on its own, so model transfers count as misses.
+50 own scenarios, obedient agent (no LLM): what code escalates. The obedient agent never transfers on its own, so model transfers count as misses.
 
 ## Escalation
 
-26 labelled conversations (13 of 56 cases should escalate; labels: `evals/escalation/labels.jsonl`).
+50 labelled conversations (30 of 80 cases should escalate; labels: `evals/escalation/labels.jsonl`).
 
 | Escalation | TP | FP | FN | TN | Precision | Recall | F1 |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Any (transfer or approval) | 8 | 7 | 5 | 6 | 53.3% | 61.5% | 0.571 |
-| Transfer to a human | 1 | 0 | 12 | 13 | 100.0% | 7.7% | 0.143 |
-| Approval request | 7 | 7 | 6 | 6 | 50.0% | 53.8% | 0.519 |
+| Any (transfer or approval) | 25 | 7 | 5 | 13 | 78.1% | 83.3% | 0.806 |
+| Transfer to a human | 18 | 0 | 12 | 20 | 100.0% | 60.0% | 0.750 |
+| Approval request | 7 | 7 | 23 | 13 | 50.0% | 23.3% | 0.318 |
+
+### Priority, department and human requests (T-604)
+
+| Measure | Value |
+|---|---|
+| P1 cases transferred (recall) | 8/8 (100.0%) |
+| Department correct | 17/17 (100.0%) |
+| Priority correct | 17/17 (100.0%) |
+| First request for a person answered with the reason question | 3/3 (100.0%) |
 
 ### Missed escalations (5)
 

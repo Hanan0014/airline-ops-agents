@@ -67,4 +67,6 @@ def test_loaders_refuse_an_untagged_case(tmp_path, loader):
 def test_the_scenario_replay_still_selects_every_own_scenario(tmp_path):
     assert run_escalation.main([], reports_dir=tmp_path) == 0
     data = json.loads((tmp_path / "escalation-scenarios.json").read_text())
-    assert data["escalation"]["conversations"] == 26
+    own = [c for c in load_labels().values() if c["source"] == "own"]
+    assert len(own) >= 50  # 26 (T-402) + 24 (T-604)
+    assert data["escalation"]["conversations"] == len(own)
