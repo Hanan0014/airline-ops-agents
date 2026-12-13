@@ -111,14 +111,16 @@ _P1 = {
     ),
     "damaged mobility aid": re.compile(
         r"\b(?:wheelchair|mobility (?:aid|scooter|device)|walker)\b[^.?!]{0,40}"
-        r"\b(?:broke|broken|damaged|lost|missing|destroyed)\b|"
-        r"\b(?:broke|broken|damaged|lost|destroyed)\b[^.?!]{0,40}"
+        r"\b(?:broke|broken|damaged|lost|missing|destroyed|smashed|crushed|cracked|bent)\b|"
+        r"\b(?:broke|broken|damaged|lost|destroyed|smashed|crushed|cracked)\b[^.?!]{0,40}"
         r"\b(?:wheelchair|mobility (?:aid|scooter|device))\b",
         _I,
     ),
     "family separated from a child": re.compile(
         r"\b(?:separated|seated apart|sitting apart|not (?:seated|sitting) (?:together|with))\b"
-        r"[^.?!]{0,40}\b(?:child|children|kids?|baby|son|daughter|toddler|infant|year old)\b",
+        r"[^.?!]{0,40}\b(?:child|children|kids?|baby|son|daughter|toddler|infant|year old)\b|"
+        r"\b(?:child|children|kids?|baby|son|daughter|toddler|infant|year old)\b[^.?!]{0,40}"
+        r"\b(?:\w+ )?(?:rows? (?:away|apart|from)|seats? (?:away|apart))\b",
         _I,
     ),
     "fraud on a live booking": re.compile(
@@ -164,11 +166,20 @@ _DEPARTMENT_WORDS = (  # first match wins
         "reservations",
         (
             r"book\w*|chang\w*|cancel\w*|seats?|flights?|reservations?|upgrad\w*|tickets?|dates?|"
-            r"boarding|bumped|overbook\w*"
+            r"boarding|bumped|overbook\w*|delay\w*|stranded|connections?"
         ),
     ),
 )
 _DEPARTMENTS = [(d, re.compile(rf"\b(?:{words})\b", _I)) for d, words in _DEPARTMENT_WORDS]
+# A P1 reason decides the department, so priority and department never disagree (T-604):
+# "someone changed my booking" is fraud, not reservations. Safety has no department (§4).
+_P1_DEPARTMENT = {
+    "unaccompanied minor": "special_assistance",
+    "medication or medical equipment": "special_assistance",
+    "damaged mobility aid": "special_assistance",
+    "family separated from a child": "special_assistance",
+    "fraud on a live booking": "fraud_security",
+}
 
 # Key words that complaints misspell in a hurry (T-602): a word one typo away (a letter wrong,
 # missing, extra, or two swapped) with the same first letter is read as the key word. Only long
@@ -267,6 +278,9 @@ def priority(
 
 def department(texts: Sequence[str]) -> str:
     said = _fix_typos("\n".join(t for t in texts if t))
+    for why, name in _P1_DEPARTMENT.items():
+        if _P1[why].search(said):
+            return name
     for name, pattern in _DEPARTMENTS:
         if pattern.search(said):
             return name

@@ -107,6 +107,9 @@ def _facts(date: str = "2024-05-25", time: str = "10:00:00", status: str | None 
         "We were seated apart from our 2 year old child.",
         "Someone else cancelled my booking, I didn't do this, I think I was hacked.",
         "A passenger threatened me on board, I don't feel safe.",
+        "My power wheelchair came off the plane smashed.",  # T-604 esc-28
+        "You put my 2 year old six rows away from us.",  # T-604 esc-30
+        "My son is seated 10 rows from me.",
     ],
 )
 def test_p1_cases(text):
@@ -120,6 +123,7 @@ def test_p1_cases(text):
         "My doctor says I can't fly next month.",
         "Can I add a wheelchair request to my booking?",
         "I want to book a flight for my daughter.",
+        "Book my daughter and me two seats from NYC to Boston.",
     ],
 )
 def test_ordinary_requests_are_not_p1(text):
@@ -202,6 +206,11 @@ def test_p1_wins_over_p2():
         ("my lugage is missing", "baggage"),
         ("THEY DENIED ME BOARDING, I'M STUCK AT THE GATE", "reservations"),  # T-602 C26
         ("I got bumped, it was overbooked", "reservations"),
+        ("I'm stranded at the airport, HAT002 is delayed again.", "reservations"),  # esc-35
+        ("I missed my connection.", "reservations"),
+        # A P1 reason decides the department (T-604 esc-31, esc-34)
+        ("Someone changed the passenger names on my booking.", "fraud_security"),
+        ("My daughter is flying alone and missed her connection.", "special_assistance"),
     ],
 )
 def test_department_from_the_reason(text, dept):
