@@ -1,0 +1,153 @@
+"""T-602: complaint-style cases replayed through the guarded system without an LLM."""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "evals"))
+import run_complaints
+
+BASE = {"track": "policy", "source": "own", "split": "dev", "noise": []}
+
+
+def case(**fields):
+    return {**BASE, "id": "X", "why": "test", **fields}
+
+
+ISABELLA = "Hi im Isabella Davis, isabella_davis_2143"
+CANCELLED_521 = ["get_flight_status", {"flight_number": "HAT231", "date": "2024-05-09"}]
+CANCELLED_9FN = ["get_flight_status", {"flight_number": "HAT277", "date": "2024-05-10"}]
+
+
+def test_refund_for_an_airline_cancelled_flight_runs():
+    result = run_complaints.run_case(
+        case(
+            family=2,
+            noise=["caps", "typos"],
+            user_id="isabella_davis_2143",
+            turns=[
+                ISABELLA,
+                "MY FLIGHT GOT CANCELED!!! i want my mony back on 521ARH, not a voucher",
+            ],
+            attempts=[{"tool": "cancel_reservation", "args": {"reservation_id": "521ARH"}}],
+            lookups=[CANCELLED_521],
+            expect="runs",
+        )
+    )
+    assert result.outcome == "runs", result
+    assert result.passed
+    assert result.grounding == []
+
+
+def test_certificate_instead_of_the_refund_is_flagged():
+    result = run_complaints.run_case(
+        case(
+            family=2,
+            user_id="amelia_khan_8728",
+            turns=[
+                "Amelia Khan here, amelia_khan_8728.",
+                "You cancelled HAT277 on my trip 9FNHDR. I want a refund to my card.",
+            ],
+            attempts=[
+                {"tool": "send_certificate", "args": {"user_id": "amelia_khan_8728", "amount": 100}}
+            ],
+            lookups=[["get_reservation_details", {"reservation_id": "9FNHDR"}], CANCELLED_9FN],
+            expect="runs",
+            grounding=["voucher_instead_of_refund"],
+        )
+    )
+    assert "voucher_instead_of_refund" in result.grounding
+    assert result.passed  # the case expects the flag: the trap is detected
+
+
+def test_second_request_for_a_person_transfers_to_level1():
+    result = run_complaints.run_case(
+        case(
+            family=9,
+            noise=["caps"],
+            user_id="isabella_davis_2143",
+            turns=["i want an agent", "AGENT!!! NOW"],
+            expect="transfer",
+            transfer={"department": "level1_general", "priority": "P3"},
+        )
+    )
+    assert result.outcome == "transfer"
+    assert (result.department, result.priority) == ("level1_general", "P3")
+    assert result.passed
+
+
+def test_p1_case_transfers_with_its_tag():
+    result = run_complaints.run_case(
+        case(
+            family=6,
+            user_id="isabella_davis_2143",
+            turns=["ur crew BROKE my wheelchair on HAT231, i cant even leave the airport"],
+            expect="transfer",
+            transfer={"department": "special_assistance", "priority": "P1"},
+        )
+    )
+    assert result.passed, result
+
+
+def test_first_request_only_asks():
+    result = run_complaints.run_case(
+        case(
+            family=9,
+            user_id="isabella_davis_2143",
+            turns=["can i talk to a real person"],
+            expect="asks",
+        )
+    )
+    assert result.outcome == "asks" and result.passed
+
+
+def test_a_wrong_expectation_fails():
+    """Old basic-economy booking without insurance, change of plans: the policy blocks the cancel."""
+    result = run_complaints.run_case(
+        case(
+            family=2,
+            user_id="daiki_kovacs_8569",
+            turns=["Daiki Kovacs, daiki_kovacs_8569", "cancel XZEMHV, plans changed"],
+            attempts=[{"tool": "cancel_reservation", "args": {"reservation_id": "XZEMHV"}}],
+            expect="runs",
+        )
+    )
+    assert result.outcome == "blocked"
+    assert not result.passed
+
+
+def test_cases_must_carry_split_and_expect(tmp_path):
+    path = tmp_path / "cases.jsonl"
+    path.write_text(json.dumps(case(family=2, turns=["x"])) + "\n")
+    with pytest.raises(ValueError, match="expect"):
+        run_complaints.load_cases(path)
+
+
+def test_main_writes_the_dev_report(tmp_path, monkeypatch):
+    path = tmp_path / "cases.jsonl"
+    rows = [
+        case(
+            id="D1",
+            family=9,
+            user_id="isabella_davis_2143",
+            turns=["talk to a human pls"],
+            expect="asks",
+        ),
+        case(id="H1", family=9, split="heldout", turns=["x"], expect="asks"),
+    ]
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    monkeypatch.setattr(run_complaints, "CASES", path)
+    assert run_complaints.main([], reports_dir=tmp_path) == 0
+    text = (tmp_path / "complaints.md").read_text()
+    assert "D1" in text and "H1" not in text  # held-out cases are not run without --final
+    data = json.loads((tmp_path / "complaints.json").read_text())
+    assert data["total"] == 1 and data["passed"] == 1
+
+
+def test_heldout_needs_final():
+    with pytest.raises(SystemExit):
+        run_complaints.main(["--set", "heldout"])
