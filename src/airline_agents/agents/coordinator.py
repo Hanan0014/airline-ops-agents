@@ -56,6 +56,14 @@ Rules:
 """
 
 
+HUMAN_REQUEST_NOTE = (
+    "Requests for a human agent are handled in code before you see them (the customer is asked "
+    "once what it is about, and transferred on a second request). So do not route to `human` "
+    "because the customer asked for a person earlier; route to `human` only if the request is "
+    "clearly outside both specialists."
+)
+
+
 class RouteDecision(BaseModel):
     """Arguments of `route_to`."""
 
@@ -110,10 +118,11 @@ def parse_route(reply: Any) -> RouteDecision | None:
 
 
 def make_coordinator_node(
-    model: ToolCallingModel, limits: Limits = DEFAULT_LIMITS
+    model: ToolCallingModel, limits: Limits = DEFAULT_LIMITS, note: str = ""
 ) -> Callable[[dict[str, Any]], Command]:
+    """`note` is appended to the prompt (the guarded graph adds `HUMAN_REQUEST_NOTE`, T-612)."""
     bound = model.bind_tools([ROUTE_SCHEMA])
-    system = SystemMessage(content=COORDINATOR_PROMPT)
+    system = SystemMessage(content=f"{COORDINATOR_PROMPT}\n{note}" if note else COORDINATOR_PROMPT)
 
     def coordinator(
         state: dict[str, Any], config: RunnableConfig

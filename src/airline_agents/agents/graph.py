@@ -30,8 +30,8 @@ from langgraph.graph import START, StateGraph
 from airline_agents.agents.booking import NAME as BOOKING
 from airline_agents.agents.booking import booking_prompt, make_booking_node
 from airline_agents.agents.cancellations import cancellations_prompt, make_cancellations_node
+from airline_agents.agents.coordinator import HUMAN_REQUEST_NOTE, make_coordinator_node
 from airline_agents.agents.coordinator import NAME as COORDINATOR
-from airline_agents.agents.coordinator import make_coordinator_node
 from airline_agents.agents.nodes import (
     ToolRunner,
     after_specialist,
@@ -128,7 +128,7 @@ def build_multiagent_graph(
     graph.add_node("customer", make_customer_node(input_checks=guardrails))
     graph.add_node(
         COORDINATOR,
-        make_coordinator_node(model, limits),
+        make_coordinator_node(model, limits, HUMAN_REQUEST_NOTE if guardrails else ""),
         destinations=(*SPECIALISTS, "tools", "customer"),
     )
     note = f"{IDENTITY_NOTE}\n\n{PLAN_NOTE}" if guardrails else ""

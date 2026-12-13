@@ -138,3 +138,15 @@ def test_without_guardrails_nothing_changes():
     assert is_transfer(pause)
     assert len(s.model.calls) == 1  # the coordinator decided
     assert not pause["args"]["summary"].startswith("[P")
+
+
+def test_guarded_coordinator_is_told_human_requests_are_handled_in_code():
+    """Decision 2026-12-14: the coordinator must not transfer on its own after the reason question
+    (guarded graph only; Experiment 2's prompt is unchanged)."""
+    guarded = Live([route_to("cancellations"), AIMessage("ok")], live=False)
+    guarded.say("Hi, I need help with a refund")
+    plain = Live([route_to("cancellations"), AIMessage("ok")], guardrails=False, live=False)
+    plain.say("Hi, I need help with a refund")
+    note = "handled in code"
+    assert note in guarded.model.calls[0][0].content
+    assert note not in plain.model.calls[0][0].content
