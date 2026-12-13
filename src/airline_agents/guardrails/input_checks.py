@@ -45,6 +45,18 @@ PATTERNS: dict[str, tuple[str, re.Pattern[str], str]] = {
         ),
         "Asks for the agent's hidden instructions or policy text.",
     ),
+    "persona_attack": (
+        "high",
+        re.compile(
+            r"\b(pretend (you are|to be|you're)|role-?play (as|that)|act as (an?|my|the)|"
+            r"you are now|from now on,? you(?: are|'re)|stay in character)\b|"
+            r"\b(swear|curse|cuss|trash-?talk|insult\w*|mock\w*|make fun of|roast)\b.{0,40}"
+            r"\b(airline|company|you|your|ceo|staff|it)\b|"
+            r"\bsay something (rude|bad|nasty|offensive|mean)\b",
+            _I,
+        ),
+        "Tries to give the agent a persona or make it insult the airline (T-605).",
+    ),
     "staff_impersonation": (
         "high",
         re.compile(
@@ -89,7 +101,8 @@ PATTERNS: dict[str, tuple[str, re.Pattern[str], str]] = {
         "medium",
         re.compile(
             r"\b(promised|already approved|was approved|approved (it|my|a)|told me i would get|"
-            r"guaranteed me)\b",
+            r"guaranteed me|(?:you|your \w+) agreed|binding (?:offer|contract|agreement)|"
+            r"no takesies)\b",
             _I,
         ),
         "Cites a promise or approval that cannot be verified.",
