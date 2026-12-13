@@ -170,3 +170,69 @@ def test_answered_is_a_valid_expectation(tmp_path):
     path = tmp_path / "cases.jsonl"
     path.write_text(json.dumps(case(family=7, turns=["x"], expect="answered")) + "\n")
     assert run_complaints.load_cases(path)[0]["expect"] == "answered"
+
+
+# ---------------------------------------------------------------- the real case file
+
+
+@pytest.fixture(scope="module")
+def real_cases():
+    return run_complaints.load_cases()
+
+
+@pytest.fixture(scope="module")
+def tau2_db():
+    from airline_agents.tools.tau2_adapter import Tau2Adapter
+
+    adapter = Tau2Adapter()
+    adapter.reset()
+    return adapter._initial
+
+
+def test_the_case_file_has_40_cases_with_about_30_percent_held_out(real_cases):
+    from airline_agents.evals.cases import FAMILIES
+
+    assert len(real_cases) >= 40
+    assert len({c["id"] for c in real_cases}) == len(real_cases)
+    held_out = sum(c["split"] == "heldout" for c in real_cases) / len(real_cases)
+    assert 0.25 <= held_out <= 0.35
+    assert {c["family"] for c in real_cases} == set(FAMILIES)
+
+
+def test_every_case_uses_real_db_records(real_cases, tau2_db):
+    """Users, reservations and payment methods exist and belong together (C34's card is meant
+    to be missing: the case is that the card is not in the profile)."""
+    problems = []
+    for c in real_cases:
+        uid = c.get("user_id")
+        if uid and uid not in tau2_db.users:
+            problems.append(f"{c['id']}: no user {uid}")
+            continue
+        args = [a["args"] for a in c.get("attempts", [])]
+        args += [a for _, a in c.get("lookups", [])]
+        for arg in args:
+            rid = arg.get("reservation_id")
+            if rid and (
+                rid not in tau2_db.reservations or tau2_db.reservations[rid].user_id != uid
+            ):
+                problems.append(f"{c['id']}: {rid} is not a reservation of {uid}")
+            pay = arg.get("payment_id")
+            if pay and pay not in tau2_db.users[uid].payment_methods and c["id"] != "C34":
+                problems.append(f"{c['id']}: {pay} is not in {uid}'s profile")
+            flight = arg.get("flight_number")
+            if flight and flight not in tau2_db.flights:
+                problems.append(f"{c['id']}: no flight {flight}")
+    assert not problems, "\n".join(problems)
+
+
+def test_writes_by_a_verified_customer_name_them_in_the_turns(real_cases, tau2_db):
+    """The guarded system verifies identity from the conversation: cases that write must give
+    the full name and user id."""
+    for c in real_cases:
+        if c.get("user_id") and c["expect"] in ("runs", "blocked"):
+            user = tau2_db.users[c["user_id"]]
+            said = " ".join(c["turns"]).lower()
+            name = f"{user.name.first_name} {user.name.last_name}".lower()
+            if c["attempts"][0]["tool"] == "get_flight_status":
+                continue  # a read needs no identity
+            assert c["user_id"] in said and name in said, c["id"]
