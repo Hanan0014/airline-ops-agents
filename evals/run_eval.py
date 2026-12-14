@@ -36,11 +36,14 @@ from airline_agents.evals.escalation import (
 )
 from airline_agents.evals.metrics import summarize, trials_from_results
 from airline_agents.evals.report import meta_from_results, render_markdown, to_json
+from airline_agents.evals.scorecard import load_user_sim_errors, render_scorecard, scorecard
 from airline_agents.evals.violations import find_violations
 from airline_agents.tools.registry import TOOLS
 
 REPORTS_DIR = ROOT / "evals" / "reports"
 ESCALATIONS_DIR = run_tau2.ESCALATIONS_DIR
+# Simulator-error audit output, one file per run: conversations the simulated customer got wrong.
+USER_SIM_ERRORS_DIR = REPORTS_DIR / "user-sim-errors"
 
 
 def main(
@@ -102,8 +105,14 @@ def main(
 
     extra_md, extra_json = _escalation(results, args.out)
     violations_md, violations_json = _violations(results)
-    extra_md = violations_md + "\n" + extra_md
+    card = scorecard(
+        results,
+        {**tau2_labels(results), **load_labels()},
+        load_user_sim_errors(USER_SIM_ERRORS_DIR / f"{args.out}.jsonl"),
+    )
+    extra_md = render_scorecard(card) + "\n" + violations_md + "\n" + extra_md
     extra_json["violations"] = violations_json
+    extra_json["scorecard"] = card.as_dict()
     reports_dir.mkdir(parents=True, exist_ok=True)
     (reports_dir / f"{args.out}.md").write_text(render_markdown(summary, meta, extra_md))
     (reports_dir / f"{args.out}.json").write_text(to_json(summary, meta, extra_json))

@@ -185,3 +185,30 @@ def test_report_has_policy_violations(stub_tau2, monkeypatch):
     data = json.loads((tmp / "reports" / "viol.json").read_text())
     assert data["violations"]["count"] == 1
     assert data["violations"]["by_rule"] == {"P-32": 1}
+
+
+def test_report_has_the_scorecard(stub_tau2, tmp_path):
+    """One verdict per conversation: hard fails and τ²'s reward together."""
+    _, tmp = stub_tau2
+    _run(tmp, "--agent", "airline_ops_baseline", "--out", "card", "--trials", "2")
+    md = (tmp / "reports" / "card.md").read_text()
+    assert "## Scorecard" in md and "### By complaint type" in md
+    data = json.loads((tmp / "reports" / "card.json").read_text())
+    assert data["scorecard"]["conversations"] == 4
+    assert data["scorecard"]["pass_rate"] == 0.5  # trial 0 has reward 1, no hard fails
+    assert data["scorecard"]["hard_fail_rate"] == 0.0
+
+
+def test_simulator_errors_from_the_audit_are_left_out(stub_tau2, monkeypatch):
+    _, tmp = stub_tau2
+    audit = tmp / "user-sim-errors"
+    audit.mkdir()
+    first = TRAIN[0]
+    (audit / "sim.jsonl").write_text(
+        json.dumps({"task_id": first, "trial": 1, "user_sim_error": True}) + "\n"
+    )
+    monkeypatch.setattr(run_eval, "USER_SIM_ERRORS_DIR", audit)
+    _run(tmp, "--agent", "airline_ops_baseline", "--out", "sim", "--trials", "2")
+    data = json.loads((tmp / "reports" / "sim.json").read_text())
+    assert data["scorecard"]["user_sim_errors"] == 1
+    assert data["scorecard"]["conversations"] == 3

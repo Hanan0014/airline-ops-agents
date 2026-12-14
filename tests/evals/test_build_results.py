@@ -41,6 +41,20 @@ def _report(agent: str, success: float, *, split="test", commit="abc1234", viola
         "violations": {"count": violations, "by_rule": {}, "items": []},
         "escalation": {"views": {"any": {"precision": kw.get("p"), "recall": kw.get("r")}}},
         "hitl": kw.get("hitl"),
+        "scorecard": kw.get("card"),
+    }
+
+
+def _card(hard: float, verdict: float, refunds: tuple[int, int]) -> dict:
+    return {
+        "hard_fail_rate": hard,
+        "pass_rate": verdict,
+        "k": 5,
+        "pass_hat": {"1": verdict, "5": verdict / 4},
+        "by_type": {
+            "refunds": {"conversations": refunds[1], "passed": refunds[0], "hard_fails": 1},
+            "baggage": {"conversations": 10, "passed": 5, "hard_fails": 0},
+        },
     }
 
 
@@ -128,3 +142,31 @@ def test_missing_held_out_attacks_fall_back_to_dev_and_say_so(tmp_path):
     build_results.main(ARGS, reports_dir=tmp_path)
     md = (tmp_path / "results.md").read_text()
     assert "| Attack block rate (dev, held-out not run yet) / false blocks" in md
+
+
+def test_results_have_the_hard_fail_rate_verdict_and_a_per_type_table(tmp_path):
+    _setup(tmp_path)
+    for i, (agent, card) in enumerate(
+        (
+            ("airline_ops_baseline", _card(0.5, 0.3, (2, 10))),
+            ("airline_ops", _card(0.4, 0.4, (3, 10))),
+            ("airline_ops_guarded", _card(0.0, 0.5, (6, 10))),
+        ),
+        1,
+    ):
+        _write(tmp_path, f"exp{i}-test", _report(agent, 0.5, card=card))
+    assert build_results.main(ARGS, reports_dir=tmp_path) == 0
+    md = (tmp_path / "results.md").read_text()
+    assert "| Hard-fail rate (any hard fail) | 50.0% | 40.0% | **0.0%** |" in md
+    assert "| Verdict: no hard fail and τ² reward 1 (pass^1 / pass^5) | 30.0% / 7.5% |" in md
+    assert "### Verdict by complaint type (passed / conversations)" in md
+    assert "| refunds | 2/10 | 3/10 | 6/10 |" in md
+    assert "| baggage | 5/10 | 5/10 | 5/10 |" in md
+
+
+def test_reports_without_a_scorecard_show_dashes(tmp_path):
+    _setup(tmp_path)
+    build_results.main(ARGS, reports_dir=tmp_path)
+    md = (tmp_path / "results.md").read_text()
+    assert "| Hard-fail rate (any hard fail) | — | — | — |" in md
+    assert "Verdict by complaint type" not in md

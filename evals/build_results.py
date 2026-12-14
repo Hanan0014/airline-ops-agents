@@ -82,6 +82,28 @@ def table(reports: list[dict], attacks: tuple[str, dict | None]) -> list[str]:
             rows.append((f"pass^{j}", [_pct(x["pass_hat"][str(j)]) for x in m]))
     if all(str(k) in x.get("pass_at", {}) for x in m):
         rows.append((f"pass@{k}", [_pct(x["pass_at"][str(k)]) for x in m]))
+    cards = [r.get("scorecard") or {} for r in reports]
+    rows.append(
+        (
+            "Hard-fail rate (any hard fail)",
+            [
+                f"**{_pct(c.get('hard_fail_rate'))}**"
+                if i == 2 and c.get("hard_fail_rate") == 0
+                else _pct(c.get("hard_fail_rate"))
+                for i, c in enumerate(cards)
+            ],
+        )
+    )
+    kc = min((c.get("k") or 0 for c in cards), default=0)
+    rows.append(
+        (
+            f"Verdict: no hard fail and τ² reward 1 (pass^1 / pass^{kc})",
+            [
+                f"{_pct(c.get('pass_rate'))} / {_pct(_get(c, 'pass_hat', str(kc)))}" if c else "—"
+                for c in cards
+            ],
+        )
+    )
     counts = [_get(r, "violations", "count") for r in reports]
     rows.append(
         (
@@ -150,6 +172,27 @@ def table(reports: list[dict], attacks: tuple[str, dict | None]) -> list[str]:
     rows.append(("Cost per conversation / latency p50 / p95", [cost_latency(x) for x in m]))
     lines = [f"| | {' | '.join(TITLES)} |", "|---|---|---|---|"]
     lines += [f"| {name} | {' | '.join(values)} |" for name, values in rows]
+    return lines + _by_type(cards)
+
+
+def _by_type(cards: list[dict]) -> list[str]:
+    """Verdict per complaint type, one column per experiment (the scorecard)."""
+    types = sorted({t for c in cards for t in c.get("by_type") or {}})
+    if not types:
+        return []
+    lines = [
+        "",
+        "### Verdict by complaint type (passed / conversations)",
+        "",
+        f"| Type | {' | '.join(TITLES)} |",
+        "|---|---|---|---|",
+    ]
+    for name in types:
+        cells = []
+        for c in cards:
+            t = (c.get("by_type") or {}).get(name)
+            cells.append(f"{t['passed']}/{t['conversations']}" if t else "—")
+        lines.append(f"| {name} | {' | '.join(cells)} |")
     return lines
 
 
