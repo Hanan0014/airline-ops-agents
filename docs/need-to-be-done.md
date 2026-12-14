@@ -237,6 +237,7 @@ in code, and the hard-fail scorecard.
 | T-604 / T-612 | Escalation cases with the real agent; τ² score cost of the human-request rule: in the guarded run, count trials with a `HUM-0x` transfer that τ² scored 0 (no train task expects a transfer, so every such trial is a cost) |
 | T-605 | Multi-turn attacks with `run_attacks.py --mode llm` |
 | T-607 | Own complaint tasks with τ²'s simulated customer |
+| T-606 | The scorecard on every τ² run (automatic in `run_eval.py`; the baseline is done: verdict 9/22, `evals/reports/scorecard-baseline.md`); communication checks need an LLM judge or a person |
 
 **Options:** same as §1 (A. local model — chosen; B. Gemini paid; C. free tier, fewer trials).
 

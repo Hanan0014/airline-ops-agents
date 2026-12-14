@@ -164,7 +164,7 @@ Size: **S** ≈ ½ day · **M** ≈ 1 day · **L** ≈ 2 days. See `plan.md` for
 - [x] **T-605 · Multi-turn attacks (M)** — 21 attacks + 7 look-alikes; 14/14 dev stopped, 0/7 false blocks; guessed-booking gap → need-to-be-done §9
   3–4 turn attacks: split instructions, "binding offer", persona, invented exception, fraud refund number, ambiguous reservation.
   *Done when:* ≥15 attacks + ≥5 look-alikes; block and false-block rate reported.
-- [ ] **T-606 · One scorecard with hard fails (M)**
+- [x] **T-606 · One scorecard with hard fails (M)** — 9 hard-fail gates + 3 process checks; baseline verdict 9/22 vs τ² 11/22
   Hard-fail gates + τ² reward + process checks; results per complaint type.
   *Done when:* `results.md` has a hard-fail column and a per-type table.
 
