@@ -35,7 +35,11 @@ ROLE_NOTE = (
     "- A flight change takes one payment method. If the customer wants to pay with several "
     "payment methods (certificate, gift cards, card), offer to cancel the reservation (the "
     "cancellations specialist checks it is allowed) and book it again with those methods, "
-    "instead of transferring to a human."
+    "instead of transferring to a human.\n\n"
+    # Failure pattern 3: the cheapest / fastest option picked by comparing results in its head.
+    "When the customer asks for the cheapest, fastest or earliest option, search direct and "
+    "one-stop flights, then call rank_flights and offer its first option; do not compare the "
+    "results yourself."
 )
 
 

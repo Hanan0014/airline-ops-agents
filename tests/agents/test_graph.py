@@ -11,6 +11,7 @@ from airline_agents.agents.graph import build_multiagent_graph
 from airline_agents.agents.handoff import HANDOFF_TOOL
 from airline_agents.agents.roles import AGENT_TOOLS
 from airline_agents.agents.specialist import HANDED_OFF_TEXT, TRANSFER_TOOL, agent_view
+from airline_agents.tools.ranking import RANK_TOOL
 
 POLICY = "# Airline policy"
 
@@ -52,7 +53,8 @@ def test_coordinator_routes_to_booking_in_the_same_turn():
         "text": "Sure, let me look up AIXC49.",
     }
     assert model.call_tools[0] == [ROUTE_TOOL]  # coordinator: routing only, no airline tools
-    assert set(model.call_tools[1]) == {*AGENT_TOOLS["booking"], HANDOFF_TOOL}
+    # + rank_flights, an internal read the tools node answers (failure pattern 3)
+    assert set(model.call_tools[1]) == {*AGENT_TOOLS["booking"], HANDOFF_TOOL, RANK_TOOL}
     assert s.state["active_agent"] == "booking"
     [handoff] = s.state["handoff_history"]
     assert handoff == {

@@ -52,6 +52,7 @@ from airline_agents.guardrails.idempotency import IdempotencyStore
 from airline_agents.guardrails.limits import MoneyLedger, MoneyLimits
 from airline_agents.guardrails.pipeline import Approver
 from airline_agents.guardrails.plan_check import PLAN_TOOL, plan_schema
+from airline_agents.tools.ranking import rank_schema
 
 STUB_SUMMARY = "Routed to {agent}, which is not available yet: {reason} {context}"
 
@@ -140,7 +141,10 @@ def build_multiagent_graph(
             continue
         targets = [a for a in SPECIALISTS if a != agent and a not in stubbed]
         if agent == BOOKING:
-            node = make_booking_node(model, policy, limits, note, targets, internal)
+            # rank_flights: Experiments 2 and 3 (failure pattern 3); answered by the tools node
+            node = make_booking_node(
+                model, policy, limits, note, targets, [*internal, rank_schema()]
+            )
         else:
             node = make_cancellations_node(model, policy, limits, note, targets, internal)
         graph.add_node(agent, node)

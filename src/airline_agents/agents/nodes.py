@@ -91,6 +91,7 @@ from airline_agents.guardrails.policy_engine import Action
 from airline_agents.guardrails.refusals import plain_refusal
 from airline_agents.observability.tracing import record_guardrail_event, record_tool_call
 from airline_agents.tools.backend import argument_problems
+from airline_agents.tools.ranking import RANK_TOOL, RANKING_AGENT, rank_flights
 from airline_agents.tools.registry import TOOLS
 
 log = logging.getLogger("airline_agents.guardrails")
@@ -268,6 +269,9 @@ def make_tools_node(
                 "guardrail_log": events,
                 **extra,
             }
+
+        if name == RANK_TOOL and agent == RANKING_AGENT:  # sorts searches already made: no τ² call
+            return answer(rank_flights(state["messages"], args), [])
 
         if guardrails and name == PLAN_TOOL:
             return answer_plan(state, agent, args, answer, extra, money_limits, ledger)
