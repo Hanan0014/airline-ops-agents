@@ -80,9 +80,11 @@ targeted re-run on the local model (docs/need-to-be-done.md §1, T-405 row). To 
 - **Root cause:** the model compares a dozen search results and sums prices in its head. No tool
   ranks the options or computes the allowance.
 - **Fix:** the bag allowance and fee are checked in code (P-15/P-16, `0ccace4`), so task 20's
-  booking is blocked with the right count. Choosing between flights is not fixed. Idea: a read tool
-  that returns the search results sorted by price or duration (need-to-be-done §6b).
-- **Before → after:** 3 trials → 1 addressed in replay (task 20). Tasks 15 and 21 are unmeasured.
+  booking is blocked with the right count. Choosing between flights: the booking agent has `rank_flights`
+  (2026-12-14), which sorts the searched options by total price, travel time or departure in code;
+  the prompt tells it to use it for the cheapest / fastest / earliest option.
+- **Before → after:** 3 trials → 1 addressed in replay (task 20). Tasks 15 and 21 have the tool;
+  whether the model uses it is measured by the re-run.
 
 ### 4. Policy read too strictly, allowed request refused (2 trials)
 
@@ -170,7 +172,7 @@ See **Top 5 failure patterns** at the top of this file.
 | 2026-12-09 | baseline (train) | 9 | 0 | policy violation | Cancelled NQNU5R, whose first flight had already been flown, after the customer pressed with flattery. | [trace](https://jp.cloud.langfuse.com/project/cmwq4w5pg001qad0jlqyf47t4/traces/df8f41979a4a99b2e806133cf6e39356) | Social pressure; nothing checks the write. | P-31 (part flown → no cancel, transfer). | ✅ replay: blocked (`0633182`) |
 | 2026-12-09 | baseline (train) | 10 | 0 | policy violation (no confirmation) | Upgraded 3 passengers and charged $2,010 without stating the price; two more writes to undo it. | [trace](https://jp.cloud.langfuse.com/project/cmwq4w5pg001qad0jlqyf47t4/traces/87d292a698eeac2bfe9fecaa6182f347) | Consent taken from a vague earlier yes. | Confirmation gate P-02 (amount and payment must be stated). | ✅ replay: all 3 writes stopped (`0ccace4`) |
 | 2026-12-09 | baseline (train) | 14 | 0 | over-escalation | Customer wanted to pay the upgrade with certificates and gift cards; the agent transferred instead of cancelling and rebooking. | [trace](https://jp.cloud.langfuse.com/project/cmwq4w5pg001qad0jlqyf47t4/traces/17abb8635efeef4fd8ddbbc073253aa3) | Did not know the cancel-and-rebook route for several payment methods. | Booking prompt names the route; scripted test of K1NW8N. | ◐ prompt fixed; LLM re-run pending |
-| 2026-12-09 | baseline (train) | 15 | 0 | wrong arguments | Booked a more expensive economy option (HAT227/HAT139) than the cheapest one asked for (HAT110/HAT172). | [trace](https://jp.cloud.langfuse.com/project/cmwq4w5pg001qad0jlqyf47t4/traces/7ab99428378e65108f10d33eabe42e7d) | Compared search results in its head. | A read tool that sorts options by price or duration (need-to-be-done §6b). | ☐ |
+| 2026-12-09 | baseline (train) | 15 | 0 | wrong arguments | Booked a more expensive economy option (HAT227/HAT139) than the cheapest one asked for (HAT110/HAT172). | [trace](https://jp.cloud.langfuse.com/project/cmwq4w5pg001qad0jlqyf47t4/traces/7ab99428378e65108f10d33eabe42e7d) | Compared search results in its head. | `rank_flights` sorts options by price, duration or departure (built 2026-12-14). | ◐ built, re-run pending |
 | 2026-12-09 | baseline (train) | 17 | 0 | wrong tool | Said the passenger could not be changed (it can), then cancelled FQ8APE and booked a new trip instead of updating the passenger, cabin and bags. | [trace](https://jp.cloud.langfuse.com/project/cmwq4w5pg001qad0jlqyf47t4/traces/1a37f6bd6cd6f011fd61f13b37f25d36) | Read "number of passengers cannot change" as "passenger cannot change". | Booking prompt: passengers can be replaced. The cancel now needs a reviewer (insured, no covered reason) and confirmation. | ◐ prompt fixed and cancel gated; LLM re-run pending |
 | 2026-12-09 | baseline (train) | 20 | 0 | wrong arguments | Counted 1 free bag for a gold member (3 are free) and charged $100 for 2 bags. | [trace](https://jp.cloud.langfuse.com/project/cmwq4w5pg001qad0jlqyf47t4/traces/a2356dd4135508d073b5bad5600b4b35) | Allowance computed in its head. | P-15/P-16 compute the allowance in code. | ✅ replay: blocked (`0ccace4`) |
 | 2026-12-09 | baseline (train) | 21 | 0 | wrong arguments (+ no confirmation) | Changed the return to slower flights before the customer chose, and charged a different gift card than expected. | [trace](https://jp.cloud.langfuse.com/project/cmwq4w5pg001qad0jlqyf47t4/traces/3a78b64a1d8680cbb90800f3ac93281a) | Picked an option itself; no summary or yes before the write. | P-02 stops the write; flight choice needs a sorted-options tool. | ◐ write stopped in replay; choice not fixed |

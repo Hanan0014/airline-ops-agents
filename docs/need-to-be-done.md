@@ -204,8 +204,8 @@ may get confused).
 | B. Accept the reservation's route (e.g. "IAH to DEN") instead of its id | passes tasks 12 and 33 | a summary could name the wrong trip of the same route |
 | C. Accept "your reservation" when only one reservation was looked up | passes when there is no ambiguity | weaker for customers with several trips |
 
-**b) Prompt and tool fixes for patterns 3–5.** ✅ Decided 2026-12-09: **A.** Patterns 4 and 5 are done (booking prompt, `agents/booking.py`; scripted test of the K1NW8N cancel-and-rebook route). Pattern 3 (`rank_flights`): ✅ decided 2026-12-14, build it **after the Phase E tickets, before
-the code is frozen** for the final run, so the T-405 re-run measures it. All are measured by the T-405 re-run (§1).
+**b) Prompt and tool fixes for patterns 3–5.** ✅ Decided 2026-12-09: **A.** Patterns 4 and 5 are done (booking prompt, `agents/booking.py`; scripted test of the K1NW8N cancel-and-rebook route). Pattern 3 (`rank_flights`): ✅ built 2026-12-14 (booking specialist, Exp 2 and 3), before the code
+freeze, so the T-405 re-run measures it. All are measured by the T-405 re-run (§1).
 
 | Pattern | Proposed fix | Size |
 |---|---|---|
