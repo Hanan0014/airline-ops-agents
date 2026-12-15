@@ -37,7 +37,8 @@ def rank_schema() -> dict[str, Any]:
                 "After search_direct_flight and search_onestop_flight for a route and date, list "
                 "those options sorted by total price, travel time or departure time, in one "
                 "cabin, with the total for all passengers. Use it whenever the customer asks for "
-                "the cheapest, fastest or earliest option instead of comparing results yourself. "
+                "the cheapest, fastest or earliest option, or to see every flight that day, instead "
+                "of comparing results yourself. "
                 "It does not search: search first."
             ),
             "parameters": {

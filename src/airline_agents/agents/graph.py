@@ -20,6 +20,7 @@ built from the conversation state.
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable, Collection
 from typing import Any
 
@@ -72,6 +73,48 @@ PLAN_NOTE = (
     f"make exactly those calls in that order. A single change, or changes that do not depend "
     f"on each other, need no plan."
 )
+WHICH_TRIP_NOTE = (
+    "Which trip (checked in code): when the customer wants to cancel or change a trip and has not "
+    "said which one, do not guess. Once they are verified, look up every reservation on their "
+    "profile. If two or more are upcoming, show a short numbered list (reservation id, from, to, "
+    "date) and ask which one they mean, before you discuss rules, prices or refunds. If only one "
+    'is upcoming, name it and carry on. If the customer described the trip ("the Miami one") and '
+    "one trip fits, show the list, say which one you understood and ask if that is right."
+)
+RESCHEDULE_NOTE = (
+    "New date instead of cancelling:\n"
+    "- Before cancelling, ask why the customer wants to cancel, unless they already said.\n"
+    "- If a new date could solve it (an emergency, illness, a change of plans, a clash on that "
+    "day), offer once to move the trip to another date instead. Do not offer it if they no longer "
+    "need the trip or already said no, if the reservation is basic economy (its flights cannot be "
+    "changed), or if any of its flights has been flown. If they say no, continue with the "
+    "cancellation and do not ask again.\n"
+    "- If they say yes, ask which day they want, or how many days later, and work out the date. "
+    "For a round trip, also ask which direction to move.\n"
+    "- Flight changes belong to the booking specialist: the cancellations specialist then calls "
+    "handoff_to with the reservation id, the direction, the new date, the cabin and the number of "
+    "passengers.\n"
+    "- The booking specialist searches direct and one-stop flights on that date between the same "
+    "two airports, calls rank_flights with sort_by departure in the booked cabin, and shows the "
+    "customer every option it returns: flight numbers, departure and arrival time, stops, price "
+    "and the difference from what they paid. Nothing is left out or recommended. If there are no "
+    "options, say so and ask for another day.\n"
+    "- The customer picks the flight and the payment method; then confirm the change as usual."
+)
+
+
+def offer_reschedule() -> bool:
+    """OFFER_RESCHEDULE: offer a new date before cancelling. On by default; off to compare, since
+    the benchmark's policy does not mention such an offer."""
+    return os.getenv("OFFER_RESCHEDULE", "true").strip().lower() not in ("0", "false", "no")
+
+
+def guarded_note() -> str:
+    """What both specialists are told in the guarded graph only."""
+    notes = [IDENTITY_NOTE, PLAN_NOTE, WHICH_TRIP_NOTE]
+    if offer_reschedule():
+        notes.append(RESCHEDULE_NOTE)
+    return "\n\n".join(notes)
 
 
 def specialist_prompt(agent: str, policy: str, note: str = "") -> str:
@@ -132,7 +175,7 @@ def build_multiagent_graph(
         make_coordinator_node(model, limits, HUMAN_REQUEST_NOTE if guardrails else ""),
         destinations=(*SPECIALISTS, "tools", "customer"),
     )
-    note = f"{IDENTITY_NOTE}\n\n{PLAN_NOTE}" if guardrails else ""
+    note = guarded_note() if guardrails else ""
     internal = [plan_schema()] if guardrails else []
     for agent in SPECIALISTS:
         if agent in stubbed:
