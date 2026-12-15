@@ -33,6 +33,10 @@ When a tool fits several tiers, it gets the **highest** one (MONEY > WRITE_IRREV
 | WRITE_IRREVERSIBLE | (none on their own — cancel/flight change/baggage are MONEY with irreversible effects) |
 | MONEY | update_reservation_baggages, update_reservation_flights, book_reservation, cancel_reservation, send_certificate |
 
+The disruption agent's tools are separate (`tools/ops_tools.py`, T-302): `list_affected_bookings` and
+`find_alternatives` are READ, `notify_customer` and `escalate_booking` WRITE_REVERSIBLE, and
+`rebook_disrupted` WRITE_IRREVERSIBLE (free of charge, always approved by a person).
+
 ## Key findings for the guardrails (T-204)
 
 1. **τ²'s API trusts the agent.** Cancellation eligibility, basic-economy modification, flown-segment checks and baggage removal are *not* enforced by the tools — only by the prompt. Our policy engine is the only code-level check.

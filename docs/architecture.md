@@ -38,10 +38,13 @@ flowchart LR
 | **Coordinator** | Understand the request, pick a specialist (or a human) | `route_to(agent, reason, context)` (internal; `human` transfers) | Domain basics + "what each specialist handles" |
 | **Booking & Changes** | Book, change flights/cabin, add bags, update passengers | reads + `book_reservation`, `update_reservation_flights`, `update_reservation_baggages`, `update_reservation_passengers`, `handoff_to` (internal) | Domain basics, Book flight, Modify flight |
 | **Cancellations & Compensation** | Cancel eligibility + cancel, compensation decisions | reads + `cancel_reservation`, `send_certificate`, `handoff_to` (internal) | Domain basics, Cancel flight, Refunds & compensation |
+| **Disruption** (T-302, not part of the customer graph) | Started by a cancelled or delayed flight: rebook, escalate or notify every booking on it | `list_affected_bookings`, `find_alternatives`, `rebook_disrupted`, `notify_customer`, `escalate_booking` | none: its own rules in code (`evals/scenarios/schema.md`) |
 | *Baseline (Exp 1 only)* | Everything | all 14 tools | Full policy |
 
 Shared read tools for both specialists: `get_user_details`, `get_reservation_details`, `get_flight_status`, `search_direct_flight`, `search_onestop_flight`, `list_all_airports`, `calculate`, `transfer_to_human_agents`.
 `route_to`, `handoff_to` and `submit_plan` are **internal** tools: handled inside our graph, never sent to τ²-bench. `submit_plan` (T-305) is offered to both specialists only when the guardrails are on.
+
+The disruption agent has its own graph and its own checks (`DISR-01` … `DISR-09`, `agents/disruption_desk.py`). Its rebooking is free of charge and every one needs a person's approval. Customer agents cannot call its tools.
 
 **Why split the policy:** each specialist's prompt holds only the rules it needs (~40–60% of the policy), so the model has less to ignore. The full rule set still applies in code (policy engine), whatever the prompt says.
 
@@ -280,7 +283,7 @@ src/airline_agents/
 | **Swarm (agents hand off freely, no coordinator)** | Harder to reason about and trace; first-turn routing gets mixed into a specialist prompt. Our handoffs are swarm-like but bounded (at most 2 per customer turn, no ping-pong). |
 | **Plan-and-execute (planner writes a full plan, executor runs it)** | Customer conversations are interactive — requirements arrive turn by turn; a fixed upfront plan breaks. Multi-action plans are only *checked*: the agent may submit one before dependent writes (T-305). |
 | **Guardrails in the prompt only** | Anti-goal: the LLM is never the last line of defence. Week 0 run: all 3 failures were writes the prompt said not to do. |
-| **More specialists (Disruption, Baggage, …)** | τ² has no tasks for them; more handoffs = more failure points. Disruption is post-MVP. |
+| **More specialists in the customer graph (Disruption, Baggage, …)** | τ² has no tasks for them; more handoffs = more failure points. Disruption is a separate graph, started by an event. |
 
 ### Risks this design creates (and what we do)
 

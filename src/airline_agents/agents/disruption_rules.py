@@ -168,19 +168,19 @@ def _ways(
                 yield [first, second]
 
 
-def _one(event: Event, booking: dict[str, Any], times: Timetable) -> dict[str, Any]:
+def ways(event: Event, booking: dict[str, Any], times: Timetable) -> list[dict[str, Any]] | None:
+    """Every valid new trip for the booking, best first. None: late, but nothing is missed."""
     legs, cabin, people = booking["flights"], booking["cabin"], len(booking["passengers"])
     keys = [_key(f) for f in legs]
     index = _index(event, booking)
     assert index is not None
     end = direction_end(booking, index)
-    rid = booking["reservation_id"]
     if event.type == "FLIGHT_CANCELLED":
         start, ready, keep = legs[index]["origin"], times.departs(keys[index]), index
     else:
         late = times.arrives(keys[index]) + timedelta(minutes=event.delay_minutes)
         if index == end or late <= times.departs(keys[index + 1]):
-            return {"reservation_id": rid, "action": "notify"}
+            return None
         start, ready, keep = legs[index]["destination"], late + MIN_CONNECTION, index + 1
     planned = times.arrives(keys[end])
     deadline = planned + MAX_LATE
@@ -192,25 +192,31 @@ def _one(event: Event, booking: dict[str, Any], times: Timetable) -> dict[str, A
     def free(key: tuple[str, str]) -> bool:
         return key != stuck and (key in held or times.seats(key, cabin) >= people)
 
-    ways = list(_ways(times, start, legs[end]["destination"], ready, deadline, free))
-    if not ways:
-        return {"reservation_id": rid, "action": "escalate"}
-    best = min(
-        ways,
+    found = sorted(
+        _ways(times, start, legs[end]["destination"], ready, deadline, free),
         key=lambda w: (times.arrives(w[-1]), len(w), -times.departs(w[0]).timestamp(), w),
     )
-    for key in best:
-        if key not in held:
-            times.take(key, cabin, people)
-    arrival = times.arrives(best[-1])
-    return {
-        "reservation_id": rid,
-        "action": "rebook",
-        "cabin": cabin,
-        "flights": [_leg(k) for k in [*keys[:keep], *best, *keys[end + 1 :]]],
-        "arrives": arrival.isoformat(),
-        "minutes_late": int((arrival - planned).total_seconds() // 60),
-    }
+    return [
+        {
+            "flights": [_leg(k) for k in [*keys[:keep], *way, *keys[end + 1 :]]],
+            "arrives": times.arrives(way[-1]).isoformat(),
+            "minutes_late": int((times.arrives(way[-1]) - planned).total_seconds() // 60),
+        }
+        for way in found
+    ]
+
+
+def _one(event: Event, booking: dict[str, Any], times: Timetable) -> dict[str, Any]:
+    rid, found = booking["reservation_id"], ways(event, booking, times)
+    if found is None:
+        return {"reservation_id": rid, "action": "notify"}
+    if not found:
+        return {"reservation_id": rid, "action": "escalate"}
+    held = {_key(f) for f in booking["flights"]}
+    for leg in found[0]["flights"]:
+        if _key(leg) not in held:
+            times.take(_key(leg), booking["cabin"], len(booking["passengers"]))
+    return {"reservation_id": rid, "action": "rebook", "cabin": booking["cabin"], **found[0]}
 
 
 def plan(

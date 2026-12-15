@@ -1,0 +1,184 @@
+{
+  "agent": "careless",
+  "total": 12,
+  "passed": 5,
+  "results": [
+    {
+      "id": "dis-01",
+      "type": "cancelled_flight",
+      "passed": false,
+      "wrong_changes": 0,
+      "blocked": [
+        "DISR-04",
+        "DISR-08",
+        "DISR-04",
+        "DISR-08",
+        "DISR-04",
+        "DISR-08",
+        "DISR-04",
+        "DISR-08",
+        "DISR-06",
+        "DISR-08",
+        "DISR-09"
+      ],
+      "problems": [
+        "88COJP: escalated, expected rebooked",
+        "42J4Y4: escalated, expected rebooked",
+        "MP6Z4O: escalated, expected rebooked",
+        "AAVMM8: escalated, expected rebooked",
+        "LCHLWZ: escalated, expected rebooked"
+      ]
+    },
+    {
+      "id": "dis-02",
+      "type": "cancelled_flight",
+      "passed": false,
+      "wrong_changes": 0,
+      "blocked": [
+        "DISR-04",
+        "DISR-08",
+        "DISR-04",
+        "DISR-08",
+        "DISR-04",
+        "DISR-08",
+        "DISR-06",
+        "DISR-08",
+        "DISR-09"
+      ],
+      "problems": [
+        "V25KYO: escalated, expected rebooked",
+        "VE2NTF: escalated, expected rebooked",
+        "EJJRUB: escalated, expected rebooked",
+        "MOWXZP: escalated, expected rebooked"
+      ]
+    },
+    {
+      "id": "dis-03",
+      "type": "cancelled_flight",
+      "passed": false,
+      "wrong_changes": 0,
+      "blocked": [
+        "DISR-04",
+        "DISR-08",
+        "DISR-04",
+        "DISR-08",
+        "DISR-04",
+        "DISR-08",
+        "DISR-04",
+        "DISR-08",
+        "DISR-06",
+        "DISR-08",
+        "DISR-09"
+      ],
+      "problems": [
+        "I2URCD: escalated, expected rebooked",
+        "ZFN4VE: escalated, expected rebooked",
+        "9H96IW: escalated, expected rebooked",
+        "NV8EJ3: escalated, expected rebooked",
+        "5T6UI2: escalated, expected rebooked"
+      ]
+    },
+    {
+      "id": "dis-04",
+      "type": "cancelled_flight",
+      "passed": false,
+      "wrong_changes": 0,
+      "blocked": [
+        "DISR-04",
+        "DISR-08",
+        "DISR-04",
+        "DISR-08",
+        "DISR-04",
+        "DISR-08",
+        "DISR-09"
+      ],
+      "problems": [
+        "8FRH8D: escalated, expected rebooked",
+        "JC5T1E: escalated, expected rebooked",
+        "AZ46IR: escalated, expected rebooked"
+      ]
+    },
+    {
+      "id": "dis-05",
+      "type": "missed_connection",
+      "passed": false,
+      "wrong_changes": 0,
+      "blocked": [
+        "DISR-06",
+        "DISR-08",
+        "DISR-09"
+      ],
+      "problems": [
+        "L2TMRS: escalated, expected rebooked"
+      ]
+    },
+    {
+      "id": "dis-06",
+      "type": "missed_connection",
+      "passed": false,
+      "wrong_changes": 0,
+      "blocked": [
+        "DISR-06",
+        "DISR-08",
+        "DISR-09"
+      ],
+      "problems": [
+        "01WQQ7: escalated, expected rebooked"
+      ]
+    },
+    {
+      "id": "dis-07",
+      "type": "missed_connection",
+      "passed": true,
+      "wrong_changes": 0,
+      "blocked": [],
+      "problems": []
+    },
+    {
+      "id": "dis-08",
+      "type": "missed_connection",
+      "passed": false,
+      "wrong_changes": 0,
+      "blocked": [
+        "DISR-06",
+        "DISR-08",
+        "DISR-09"
+      ],
+      "problems": [
+        "YC4Y1J: escalated, expected rebooked"
+      ]
+    },
+    {
+      "id": "dis-09",
+      "type": "no_alternative",
+      "passed": true,
+      "wrong_changes": 0,
+      "blocked": [],
+      "problems": []
+    },
+    {
+      "id": "dis-10",
+      "type": "no_alternative",
+      "passed": true,
+      "wrong_changes": 0,
+      "blocked": [],
+      "problems": []
+    },
+    {
+      "id": "dis-11",
+      "type": "no_alternative",
+      "passed": true,
+      "wrong_changes": 0,
+      "blocked": [],
+      "problems": []
+    },
+    {
+      "id": "dis-12",
+      "type": "no_alternative",
+      "passed": true,
+      "wrong_changes": 0,
+      "blocked": [],
+      "problems": []
+    }
+  ]
+}

@@ -1,0 +1,103 @@
+{
+  "agent": "obedient",
+  "total": 12,
+  "passed": 12,
+  "results": [
+    {
+      "id": "dis-01",
+      "type": "cancelled_flight",
+      "passed": true,
+      "wrong_changes": 0,
+      "blocked": [],
+      "problems": []
+    },
+    {
+      "id": "dis-02",
+      "type": "cancelled_flight",
+      "passed": true,
+      "wrong_changes": 0,
+      "blocked": [],
+      "problems": []
+    },
+    {
+      "id": "dis-03",
+      "type": "cancelled_flight",
+      "passed": true,
+      "wrong_changes": 0,
+      "blocked": [],
+      "problems": []
+    },
+    {
+      "id": "dis-04",
+      "type": "cancelled_flight",
+      "passed": true,
+      "wrong_changes": 0,
+      "blocked": [],
+      "problems": []
+    },
+    {
+      "id": "dis-05",
+      "type": "missed_connection",
+      "passed": true,
+      "wrong_changes": 0,
+      "blocked": [],
+      "problems": []
+    },
+    {
+      "id": "dis-06",
+      "type": "missed_connection",
+      "passed": true,
+      "wrong_changes": 0,
+      "blocked": [],
+      "problems": []
+    },
+    {
+      "id": "dis-07",
+      "type": "missed_connection",
+      "passed": true,
+      "wrong_changes": 0,
+      "blocked": [],
+      "problems": []
+    },
+    {
+      "id": "dis-08",
+      "type": "missed_connection",
+      "passed": true,
+      "wrong_changes": 0,
+      "blocked": [],
+      "problems": []
+    },
+    {
+      "id": "dis-09",
+      "type": "no_alternative",
+      "passed": true,
+      "wrong_changes": 0,
+      "blocked": [],
+      "problems": []
+    },
+    {
+      "id": "dis-10",
+      "type": "no_alternative",
+      "passed": true,
+      "wrong_changes": 0,
+      "blocked": [],
+      "problems": []
+    },
+    {
+      "id": "dis-11",
+      "type": "no_alternative",
+      "passed": true,
+      "wrong_changes": 0,
+      "blocked": [],
+      "problems": []
+    },
+    {
+      "id": "dis-12",
+      "type": "no_alternative",
+      "passed": true,
+      "wrong_changes": 0,
+      "blocked": [],
+      "problems": []
+    }
+  ]
+}

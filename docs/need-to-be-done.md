@@ -36,6 +36,7 @@ One trial needs ~14 agent LLM calls, so ~35 trials/day. One experiment is 30 tas
 | T-409 | CI eval smoke job (3 train tasks × 1 trial, guarded agent), manual dispatch only | workflow ready; needs repo variables `DEV_MODEL`, `USER_SIM_MODEL` and secret `GEMINI_API_KEY` (free tier, ≈ 45 calls per run), or stays off |
 | T-307 | Telegram approval card on a real phone | code done and tested with a fake Bot API; needs a bot from @BotFather and `TELEGRAM_BOT_TOKEN` / `TELEGRAM_REVIEWER_CHAT_ID` in `.env` (steps in the README), then approve one refund from the phone |
 | T-305 | Does the model call `submit_plan` for dependent changes (mixed train tasks 7, 14, 23; the K1NW8N cancel-and-rebook route), and do plans stop half-done conversations? | code done; scripted tests only (plan check on the τ² data, order enforced in the graph) |
+| T-302 | The 12 disruption scenarios with the real model (`evals/run_scenarios.py --agent llm`); passes when ≥ 6 pass, then log the failures | code done; scripted agents only: obedient 12/12, careless 5/12 with 0 wrong changes (`evals/reports/scenarios.md`) |
 
 **Options:**
 

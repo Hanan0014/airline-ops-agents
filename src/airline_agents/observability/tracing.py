@@ -18,7 +18,7 @@ from __future__ import annotations
 import json
 import os
 import random
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
@@ -31,7 +31,7 @@ from langfuse.langchain import CallbackHandler
 from langfuse.types import MaskOtelSpansParams, MaskOtelSpansResult, OtelSpanPatch
 
 from airline_agents.observability.masking import mask_data, mask_text
-from airline_agents.tools.registry import TOOLS
+from airline_agents.tools.registry import TOOLS, ToolSpec
 
 # ---------------------------------------------------------------- masking hooks
 
@@ -235,13 +235,19 @@ class ToolCallFailedError(Exception):
     """Marks a tool span as ERROR; the agent still receives the error text as the tool result."""
 
 
-def record_tool_call(config: RunnableConfig, name: str, args: dict[str, Any], result: str) -> None:
+def record_tool_call(
+    config: RunnableConfig,
+    name: str,
+    args: dict[str, Any],
+    result: str,
+    tools: Mapping[str, ToolSpec] = TOOLS,
+) -> None:
     """Emit a `tool` span (input, output, risk tier) under the current graph node.
 
     Pure LangChain callbacks: with no tracer attached this does nothing.
     """
     manager = get_callback_manager_for_config(config).copy()
-    spec = TOOLS.get(name)
+    spec = tools.get(name)
     manager.add_metadata(
         {
             "risk_tier": spec.risk_tier.value if spec else "unknown",

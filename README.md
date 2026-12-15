@@ -194,8 +194,9 @@ path as the API. Editing the arguments stays an API action.
   is about 5%.
 - **Simulated customers only.** The customer is an LLM following τ²'s scripts; real customers are
   messier.
-- **One policy.** The rules are τ²'s airline policy. There is no handling of disruptions (mass
-  cancellations, rebooking waves) and no real airline API: the adapter interface is ready for one.
+- **One policy.** The rules are τ²'s airline policy. The disruption agent
+  (cancelled and delayed flights) uses our own rebooking rules and has only been tested with
+  scripted agents. There is no real airline API: the adapter interface is ready for one.
 - **Keyword checks.** Some checks match the customer's words with patterns (cancellation reason,
   explicit yes). A miss on the cancellation reason goes to a reviewer rather than a block.
 - **Next:**
