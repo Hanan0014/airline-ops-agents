@@ -57,6 +57,7 @@ forbids is a pass on one track and a fail on the other.
 | `evals/escalation/labels.jsonl` | 56 (30 τ² train, 26 own) | 1, 2, 3, 4, 6, 7, 9 |
 | `evals/complaints/cases.jsonl` | 41 (29 dev, 12 held out) | all 9 |
 | `evals/complaints/tasks.jsonl` | 20 (all dev) | all 9 |
+| `evals/generated/tasks.jsonl` | 50 (all dev) | 2, 3, 4 |
 
 All existing cases are `track: policy`.
 

@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
+import statistics
 import sys
 from collections.abc import Mapping
 from pathlib import Path
@@ -58,6 +60,16 @@ def _rel(a: float | None, b: float | None) -> str:
 
 def _num(x: float | None, fmt: str = "{:,.0f}") -> str:
     return "—" if x is None else fmt.format(x)
+
+
+def _gap(per_task_a: Mapping[str, list[bool]], per_task_b: Mapping[str, list[bool]]) -> str:
+    """The gap in success between runs on different tasks, with the luck of the task draw."""
+    means = [[sum(r) / len(r) for r in p.values() if r] for p in (per_task_a, per_task_b)]
+    if min(len(m) for m in means) < 2:
+        return "too few tasks for an interval"
+    gap = statistics.mean(means[1]) - statistics.mean(means[0])
+    half = 1.96 * math.sqrt(sum(statistics.variance(m) / len(m) for m in means))
+    return f"{gap * 100:+.1f} pp, 95% interval {(gap - half) * 100:+.1f} to {(gap + half) * 100:+.1f} pp"
 
 
 def render(a: tuple[str, dict], b: tuple[str, dict], labels: Mapping[str, str]) -> str:
@@ -115,6 +127,15 @@ def render(a: tuple[str, dict], b: tuple[str, dict], labels: Mapping[str, str]) 
             "Request type = the routing label of each τ² train task (first request)."
         ),
     ]
+    if not set(ma["per_task"]) & set(mb["per_task"]):
+        lines += [
+            "",
+            (
+                f"The runs use different tasks ({len(ma['per_task'])} vs {len(mb['per_task'])}). "
+                f"Gap in success rate, averaged per task: {_gap(ma['per_task'], mb['per_task'])}. "
+                "An interval that includes 0 means the gap may be chance."
+            ),
+        ]
     if not (ma.get("complete") and mb.get("complete")):
         lines += ["", "> ⚠️ At least one run is incomplete; compare with care."]
     return "\n".join(lines) + "\n"

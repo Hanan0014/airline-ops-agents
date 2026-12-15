@@ -85,3 +85,16 @@ def test_older_reports_without_tool_accuracy_show_a_dash():
     a = _report({"1": [True]}, 1000, 0)
     md = compare.render(("old", a), ("new", a), LABELS)
     assert "| Tool calls with exact arguments | — | — |" in md
+
+
+def test_runs_on_different_tasks_show_the_gap_with_its_uncertainty():
+    fixed = _report({str(i): [i % 5 != 0] for i in range(30)}, 100, 0)
+    generated = _report({f"gen-{i:02d}": [i % 2 == 0] for i in range(50)}, 100, 0)
+    md = compare.render(("fixed", fixed), ("generated", generated), {})
+    assert "different tasks" in md
+    assert "-30.0 pp" in md and "95% interval -50.2 to -9.8 pp" in md
+
+
+def test_runs_on_the_same_tasks_have_no_such_note():
+    a = _report({"1": [True], "2": [False]}, 100, 0)
+    assert "different tasks" not in compare.render(("a", a), ("b", a), {})

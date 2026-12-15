@@ -43,9 +43,25 @@ def _load_db(path: str) -> FlightDB:
     return FlightDB.load(path)
 
 
+def customer_db(user_id: str, flight_numbers: set[str]) -> FlightDB:
+    """A small DB: one customer, their bookings, and only the flights those and the caller need.
+
+    Quick to copy, for code that starts from a fresh DB many times. It shares records with the
+    full DB, which is safe because an adapter only ever changes its own deep copy.
+    """
+    full = _load_db(str(AIRLINE_DB_PATH))
+    user = full.users[user_id]
+    bookings = {r: full.reservations[r] for r in user.reservations}
+    wanted = flight_numbers | {f.flight_number for b in bookings.values() for f in b.flights}
+    flights = {n: f for n, f in full.flights.items() if n in wanted}
+    return full.model_copy(
+        update={"users": {user_id: user}, "reservations": bookings, "flights": flights}
+    )
+
+
 class Tau2Adapter:
-    def __init__(self, db_path: str | Path | None = None) -> None:
-        self._initial = _load_db(str(db_path or AIRLINE_DB_PATH))
+    def __init__(self, db_path: str | Path | None = None, *, db: FlightDB | None = None) -> None:
+        self._initial = db or _load_db(str(db_path or AIRLINE_DB_PATH))
         self._lock = threading.Lock()
         self.reset()
 

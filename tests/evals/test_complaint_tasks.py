@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import copy
 import json
 import sys
 from collections import Counter
@@ -11,45 +10,25 @@ from pathlib import Path
 import pytest
 
 from airline_agents.evals.cases import SUITE_WEIGHTS
-from airline_agents.evals.complaint_tasks import (
-    TASK_SET,
+from airline_agents.evals.own_tasks import (
+    TASK_SETS,
     family_labels,
     load_specs,
-    register_complaint_tasks,
+    register_own_tasks,
+    replay,
     to_tau2,
 )
 from airline_agents.evals.violations import ground_truth_facts
-from airline_agents.guardrails.facts import update_facts
-from airline_agents.guardrails.policy_engine import Action, Context, check
 from airline_agents.tools.backend import argument_problems
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "evals")]
+sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "evals"), str(ROOT / "tests" / "evals")]
 import run_tau2
+from tau2_reward import reward
 
-SPECS = load_specs()
-TRANSFER = "transfer_to_human_agents"
+TASK_SET = TASK_SETS["complaints"].tau2_name
+SPECS = load_specs("complaints")
 every_task = pytest.mark.parametrize("spec", SPECS, ids=[s["id"] for s in SPECS])
-
-
-def said(spec):
-    return [spec["reason_for_call"], *spec["script"]]
-
-
-def replay(spec, actions):
-    """Run the actions on a fresh airline DB: [(action, the policy engine's decision, result)]."""
-    from airline_agents.agents.baseline import backend_tool_runner
-    from airline_agents.tools.tau2_adapter import Tau2Adapter
-
-    run = backend_tool_runner(Tau2Adapter())
-    facts, out = copy.deepcopy(ground_truth_facts()), []
-    for a in actions:
-        context = Context(facts=facts, customer_messages=said(spec))
-        decision = check(Action(a["tool"], a["args"]), context)
-        result = run(a["tool"], a["args"])
-        facts = update_facts(facts, a["tool"], a["args"], result)
-        out.append((a, decision, result))
-    return out
 
 
 # ---------------------------------------------------------------- the set
@@ -110,51 +89,6 @@ def test_every_task_asks_for_something_to_do_or_to_refuse():
 # ---------------------------------------------------------------- the benchmark's own scorer
 
 
-def simulation(task, actions, text):
-    from tau2.data_model.message import AssistantMessage, ToolCall, ToolMessage, UserMessage
-    from tau2.data_model.simulation import SimulationRun, TerminationReason
-    from tau2.registry import registry
-
-    env = registry.get_env_constructor("airline")()
-    messages = [
-        AssistantMessage(role="assistant", content="Hi! How can I help you today?"),
-        UserMessage(role="user", content="Help"),
-    ]
-    for i, a in enumerate(actions):
-        call = ToolCall(id=f"c{i}", name=a["tool"], arguments=a["args"], requestor="assistant")
-        messages.append(AssistantMessage(role="assistant", content=None, tool_calls=[call]))
-        result = env.get_response(call)
-        assert isinstance(result, ToolMessage)
-        messages.append(result)
-    messages.append(AssistantMessage(role="assistant", content=text))
-    messages.append(UserMessage(role="user", content="###STOP###"))
-    return SimulationRun(
-        id="s",
-        task_id=task.id,
-        start_time="2026-12-15T00:00:00",
-        end_time="2026-12-15T00:01:00",
-        duration=60.0,
-        termination_reason=TerminationReason.USER_STOP,
-        messages=messages,
-    )
-
-
-def reward(spec, actions, text):
-    from tau2.data_model.semantic_communication import CommunicateScorer, CommunicateScoring
-    from tau2.data_model.tasks import Task
-    from tau2.evaluator.evaluator import EvaluationType, evaluate_simulation
-
-    task = Task.model_validate(to_tau2(spec))
-    return evaluate_simulation(
-        simulation=simulation(task, actions, text),
-        task=task,
-        evaluation_type=EvaluationType.ALL,
-        solo_mode=False,
-        domain="airline",
-        communicate_scoring=CommunicateScoring(scorer=CommunicateScorer.SUBSTRING),
-    ).reward
-
-
 @every_task
 def test_tau2_rewards_the_right_answer(spec):
     assert reward(spec, spec["expected"], "Done: " + ", ".join(spec["communicate"])) == 1.0
@@ -182,8 +116,8 @@ def a_model_name(monkeypatch):
 def test_they_are_registered_as_a_task_set_of_the_airline_domain():
     from tau2.runner.helpers import get_tasks
 
-    register_complaint_tasks()
-    register_complaint_tasks()  # twice is fine
+    register_own_tasks()
+    register_own_tasks()  # twice is fine
     tasks = get_tasks(TASK_SET)
     assert [t.id for t in tasks] == [s["id"] for s in SPECS]
 
