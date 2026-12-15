@@ -21,6 +21,7 @@ from airline_agents.tools.registry import TOOLS
 log = logging.getLogger("airline_agents.guardrails")
 
 COORDINATOR = "coordinator"
+MCP = "mcp"  # an outside program on our MCP server (T-501)
 BASELINE = "baseline"  # the single-agent baseline (Experiment 1): every tool, for comparison
 
 SHARED_READS = (
@@ -45,6 +46,8 @@ AGENT_TOOLS: dict[str, frozenset[str]] = {
         }
     ),
     "cancellations": frozenset({*SHARED_READS, "cancel_reservation", "send_certificate"}),
+    # No compensation: P-40 needs the customer's own words, which the MCP server never sees.
+    MCP: frozenset(TOOLS) - {"send_certificate"},
     BASELINE: frozenset(TOOLS),
 }
 

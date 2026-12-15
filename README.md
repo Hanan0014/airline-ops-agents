@@ -178,6 +178,16 @@ curl -X POST -H "X-Approval-Secret: $APPROVAL_API_SECRET" -H "Content-Type: appl
   -d '{"decision":"approve","reason":"eligible","reviewer":"me"}' localhost:8000/approvals/<id>/decision
 ```
 
+**MCP server** (our tools for other programs, such as another agent framework):
+
+```bash
+uv run python -m airline_agents.mcp_server --user emma_kim_9957   # the customer logged in there
+```
+
+Every call passes the same guardrails. Before a change, the server itself asks the customer to
+confirm; changes that need a reviewer wait in the approval API. A client that cannot show questions
+can only read. Details: [T-501](docs/ticket/T501.md).
+
 **Approvals on your phone (Telegram, optional):**
 1. Create a bot with [@BotFather](https://t.me/BotFather) and send it any message.
 2. Find your chat id from `https://api.telegram.org/bot<token>/getUpdates`.
@@ -201,7 +211,6 @@ path as the API. Editing the arguments stays an API action.
   explicit yes). A miss on the cancellation reason goes to a reviewer rather than a block.
 - **Next:**
   - A tool that ranks flight options by price or duration (failure pattern 3).
-  - Exposing the tool layer as an MCP server.
 
 ## More
 

@@ -18,6 +18,7 @@ from airline_agents.guardrails.permissions import (
     AGENT_TOOLS,
     BASELINE,
     COORDINATOR,
+    MCP,
     UNASSIGNED,
     check_permission,
 )
@@ -65,7 +66,7 @@ def test_unknown_agent_or_tool_is_blocked():
 
 
 def test_every_tool_belongs_to_an_agent_or_is_explicitly_unassigned():
-    specialists = {a: t for a, t in AGENT_TOOLS.items() if a != BASELINE}
+    specialists = {a: t for a, t in AGENT_TOOLS.items() if a not in (BASELINE, MCP)}
     covered = set().union(*specialists.values()) | UNASSIGNED
     assert covered == set(TOOLS)
     assert set().union(*AGENT_TOOLS.values()) <= set(TOOLS)
@@ -78,7 +79,7 @@ def test_coordinator_has_no_write_tools():
 def test_each_write_tool_has_exactly_one_specialist_owner():
     for name, spec in TOOLS.items():
         if spec.is_write:
-            owners = [a for a, t in AGENT_TOOLS.items() if name in t and a != BASELINE]
+            owners = [a for a, t in AGENT_TOOLS.items() if name in t and a not in (BASELINE, MCP)]
             assert len(owners) == 1, (name, owners)
 
 

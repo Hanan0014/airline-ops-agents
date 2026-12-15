@@ -188,6 +188,10 @@ The same LangGraph graph runs in two places. Only **who executes tools** and **w
 | Idempotency keys · audit log | in memory · JSONL if `AUDIT_LOG` is set | Postgres · Postgres `audit_log`, written after every run |
 | Entry point | `scripts/run_tau2.py` (via `evals/run_eval.py`) registers `airline_ops_baseline` / `airline_ops` / `airline_ops_guarded`, then runs τ²-bench in-process | `uv run uvicorn --factory airline_agents.hitl.api:create_app_from_env` |
 
+### Other programs: the MCP server (T-501)
+
+`airline_agents/mcp_server` offers the tools to outside programs, for one customer per process. There is no graph and no model on our side: each call goes straight through the tools node (§4) as agent `mcp`. The customer's yes comes from a question the server asks the person, never from the calling model. Approvals are rows in the same table with thread id `mcp:…`; the server makes the change when the client asks `check_approval`.
+
 ### How the graph fits τ²-bench's turn-by-turn interface
 
 τ²-bench calls `generate_next_message(message, state)` and expects **one** `AssistantMessage` back (text *or* a tool call). Our graph is resumable, so we pause it whenever something outside must happen:
@@ -255,6 +259,7 @@ src/airline_agents/
   hitl/
     runtime.py                    LiveRuntime: pauses, decisions, timeout and recovery sweep
     approvals.py · api.py · telegram.py · scripted_reviewer.py
+  mcp_server/                     gateway (one customer, all checks) + MCP server (T-501)
   runtime/tau2_agent.py           τ² HalfDuplexAgent wrapper + registration
   evals/                          metrics, reports, violations, escalation, tool accuracy
   observability/                  Langfuse tracing, PII masking

@@ -17,6 +17,7 @@ dependencies = [
     "httpx",
     "tau2",
     "langchain-litellm>=0.6.4",
+    "mcp>=2.3.0",
 ]
 
 [dependency-groups]

@@ -39,6 +39,7 @@ from langgraph.types import Command
 
 from airline_agents.agents.baseline import start_input
 from airline_agents.guardrails.audit import AuditLog, audit_rows
+from airline_agents.guardrails.permissions import MCP
 from airline_agents.hitl.approvals import (
     STATUS,
     AlreadyDecidedError,
@@ -149,6 +150,12 @@ class LiveRuntime:
         record = self.approvals.get(approval_id)
         if record is None:
             raise KeyError(approval_id)
+        if _outside(record):  # no run to resume: the MCP server picks the decision up (T-501)
+            record = self.approvals.decide(
+                approval_id, decision, reviewer=reviewer, reason=reason, edited_args=edited_args
+            )
+            self._tell("approval_decided", record)
+            return record, {"kind": "stored", "text": ""}
         pause = self.current(record.thread_id)
         if pause is None or pause.get("kind") != "approval":
             raise NotPendingError(f"thread {record.thread_id} is not paused for an approval")
@@ -166,7 +173,7 @@ class LiveRuntime:
         recent = self.approvals.decided_since(since)
         self._settled &= {r.id for r in recent}  # forget what left the window
         for record in recent:
-            if record.id in self._settled:
+            if record.id in self._settled or _outside(record):
                 continue
             pause = self.current(record.thread_id)
             if pause is None or pause.get("kind") != "approval" or not _belongs(record, pause):
@@ -281,6 +288,11 @@ class LiveRuntime:
     @staticmethod
     def _hold(record: ApprovalRecord) -> dict[str, Any]:
         return {"kind": "pending_approval", "approval_id": record.id, "text": HOLD_TEXT}
+
+
+def _outside(record: ApprovalRecord) -> bool:
+    """The request came from the MCP server, so there is no graph run behind it."""
+    return record.thread_id.startswith(f"{MCP}:")
 
 
 def _belongs(record: ApprovalRecord, pause: dict[str, Any]) -> bool:
