@@ -172,16 +172,16 @@ Size: **S** ≈ ½ day · **M** ≈ 1 day · **L** ≈ 2 days. See `plan.md` for
 
 ## Post-MVP backlog
 
-- [ ] **T-301** · Disruption scenarios dataset — synthetic `FLIGHT_CANCELLED` / long-delay events on the τ² DB with ground truth; BTS delay patterns (moved from MVP 2026-12-08)
-- [ ] **T-302** · Disruption agent — find affected passengers, rebook by priority rules in code, notify, escalate; hands off to Cancellations & Compensation (moved from MVP 2026-12-08)
-- [ ] **T-501** · MCP server for the tool layer
+- [x] **T-301** · Disruption scenarios dataset — synthetic `FLIGHT_CANCELLED` / long-delay events on the τ² DB with ground truth; BTS delay patterns (moved from MVP 2026-12-08)
+- [ ] **T-302** · ◐ code done, model runs deferred · Disruption agent — find affected passengers, rebook by priority rules in code, notify, escalate; hands off to Cancellations & Compensation (moved from MVP 2026-12-08)
+- [x] **T-501** · MCP server for the tool layer
 - [ ] **T-502** · Widen scenarios per agent; push pass^4 up
 - [ ] **T-503** · Confidence-based auto-approval for low-risk irreversible actions (measure the trade-off)
 - [ ] **T-504** · Fine-tune a small router model; compare cost vs accuracy
-- [ ] **T-505** · Second τ² domain (retail or telecom) to show the design generalises
+- **T-505** · ❌ Dropped 2026-12-15: a second business does not improve the airline agent
 - [ ] **T-506** · Blog post / write-up
-- [ ] **T-607** · Our own τ² tasks from complaints (4-turn angry, multi-issue customers), loaded in-process
-- [ ] **T-608** · Policy-change probes: one versioned config for engine + prompt; drift test
-- [ ] **T-609** · Simulated-customer error audit (`user_sim_error` category)
-- [ ] **T-610** · Generated multi-issue tasks from the τ² DB; fixed vs generated scores
-- [ ] **T-611** · Real-law track (DOT, EU261, UK261, APPR, Montreal, DGCA): verified, dated keys; own scorer
+- [ ] **T-607** · ◐ code done, model runs deferred · Our own τ² tasks from complaints (4-turn angry, multi-issue customers), loaded in-process
+- [x] **T-608** · Policy-change probes: one versioned config for engine + prompt; drift test
+- [x] **T-609** · Simulated-customer error audit (`user_sim_error` category)
+- [ ] **T-610** · ◐ code done, model runs deferred · Generated multi-issue tasks from the τ² DB; fixed vs generated scores
+- [x] **T-611** · Real-law track (DOT, EU261, UK261, APPR, Montreal, DGCA): verified, dated keys; own scorer

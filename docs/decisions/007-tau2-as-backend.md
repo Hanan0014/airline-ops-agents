@@ -27,7 +27,7 @@
 ## Alternatives considered
 - **Own mock airline and scenarios:** full control, but no outside ground truth.
 - **τ²-bench retail or telecom:** no money-moving compensation rules, which this project is about.
-  A second domain is backlog (T-505).
+  A second domain was dropped (2026-12-15): it does not improve the airline agent.
 - **Only hand-written scenarios:** used where τ² has no coverage (26 escalation scenarios, 39 + 17
   attacks, 22 look-alikes), but they are not the headline.
 

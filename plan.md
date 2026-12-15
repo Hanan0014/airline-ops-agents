@@ -331,7 +331,6 @@ Rule: **get a number at the end of every phase**, even if it is bad — on the *
 - MCP server for the tool layer.
 - Auto-approve low-risk irreversible actions when confidence + policy match are high (measure the trade-off).
 - Optional: fine-tune a small model as the coordinator/router and compare cost vs accuracy.
-- Optional: retail or telecom domain from τ²-bench to show the design generalises.
 - Complaint evals, part 2: own τ² tasks with angry multi-issue customers (T-607), policy-change probes (T-608), simulator-error audit (T-609), generated tasks (T-610), and the **real-law track** with verified, dated keys (T-611).
 - Write-up / blog post: "What I learned building guardrails and human sign-off for an airline agent."
 

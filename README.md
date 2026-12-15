@@ -134,11 +134,14 @@ What is measured so far (development data only; the test split has never been re
 
 ```bash
 # Python 3.12 and uv (https://docs.astral.sh/uv/)
-git clone https://github.com/sierra-research/tau2-bench ../tau2-bench   # path dependency
+git clone https://github.com/Hanan0014/airline-ops-agents
+git clone https://github.com/sierra-research/tau2-bench   # path dependency, must sit next to the project
+git -C tau2-bench checkout c06b07dd7c4d4ec61ba6ff9bcdf0b15dd7ef36d4   # the version used here
+cd airline-ops-agents
 uv sync
 cp .env.example .env        # models (LiteLLM names), Langfuse keys, limits; never commit .env
 docker compose up -d        # Postgres on port 5433 (approvals, checkpoints, audit log)
-uv run pytest               # ~690 tests, no LLM or network needed
+uv run pytest               # ~1,775 tests, about 5 minutes, no LLM or network needed
 ```
 
 Models are set in `.env`: `DEV_MODEL` for the agent, `USER_SIM_MODEL` for the simulated customer.
@@ -210,7 +213,8 @@ path as the API. Editing the arguments stays an API action.
 - **Keyword checks.** Some checks match the customer's words with patterns (cancellation reason,
   explicit yes). A miss on the cancellation reason goes to a reviewer rather than a block.
 - **Next:**
-  - A tool that ranks flight options by price or duration (failure pattern 3).
+  - Run the three experiments on a local model and put the table in Results.
+  - Measure whether the flight-ranking tool fixes wrong flight choices (failure pattern 3).
 
 ## More
 
