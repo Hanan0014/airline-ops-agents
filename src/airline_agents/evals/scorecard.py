@@ -36,6 +36,7 @@ import math
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
+from pathlib import Path
 from typing import Any
 
 from airline_agents.evals.cases import FAMILIES
@@ -252,6 +253,9 @@ class Scorecard:
     gate_counts: dict[str, int]
     process_counts: dict[str, int]
     by_type: dict[str, dict[str, int]]
+    failures: int = 0  # conversations that failed, simulator errors included
+    failures_checked: int = 0  # of those, read for a simulated-customer error
+    simulator_slips: int = 0  # checked, minor: the customer drifted but the agent still failed
 
     def as_dict(self) -> dict[str, Any]:
         data = asdict(self)
@@ -269,6 +273,7 @@ def scorecard(
     results: Mapping[str, Any],
     labels: Mapping[str, Mapping[str, Any]],
     user_sim_errors: Iterable[tuple[str, int]] = (),
+    audit: Mapping[tuple[str, int], str] | None = None,
 ) -> Scorecard:
     tasks = {str(t.get("id")): t for t in results.get("tasks") or []}
     errors = {(str(t), int(n)) for t, n in user_sim_errors}
@@ -300,6 +305,8 @@ def scorecard(
         entry["passed"] += r.passed
         entry["hard_fails"] += bool(r.hard_fails)
     n = len(scored)
+    audit = audit or {}
+    failed = [(r.task_id, r.trial) for r in rows if not r.passed]
     return Scorecard(
         rows,
         len(rows) - n,
@@ -311,6 +318,9 @@ def scorecard(
         dict(Counter(g for r in scored for g in r.hard_fails).most_common()),
         dict(Counter(p for r in scored for p in r.process).most_common()),
         dict(sorted(by_type.items())),
+        len(failed),
+        sum(key in audit for key in failed),
+        sum(audit.get(key) == "minor" for key in failed),
     )
 
 
@@ -330,6 +340,12 @@ def render_scorecard(card: Scorecard) -> str:
             f"{card.conversations} conversations scored "
             f"({card.user_sim_errors} simulated-customer errors left out). A conversation passes "
             "only with no hard fail **and** τ² reward 1."
+        ),
+        "",
+        (
+            f"Simulated customer: {card.failures_checked} of {card.failures} failed conversations "
+            f"checked for its mistakes: {card.user_sim_errors} its fault (left out), "
+            f"{card.simulator_slips} minor (still the agent's failure)."
         ),
         "",
         f"Hard-fail rate **{_pct(card.hard_fail_rate)}** · verdict pass^1 "
@@ -372,13 +388,34 @@ def render_scorecard(card: Scorecard) -> str:
     return "\n".join(lines) + "\n"
 
 
-def load_user_sim_errors(path: Any) -> set[tuple[str, int]]:
-    """(task id, trial) the simulator-error audit marked as the simulated customer's mistake:
-    one JSON object per line with `task_id`, `trial` and `user_sim_error: true`."""
-    from pathlib import Path
+SEVERITIES = ("none", "minor", "critical")
 
+
+def load_simulator_audit(path: Any) -> dict[tuple[str, int], str]:
+    """The simulator-error audit: (task id, trial) → none | minor | critical.
+
+    One JSON object per line: `task_id`, `trial`, `severity`, `user_sim_error`, `note`. Critical
+    means the customer's mistake alone explains the failure, so the conversation is not scored;
+    minor means it drifted but the agent would have failed anyway."""
     path = Path(path)
     if not path.exists():
-        return set()
-    rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
-    return {(str(r["task_id"]), int(r.get("trial") or 0)) for r in rows if r.get("user_sim_error")}
+        return {}
+    audit = {}
+    for line in path.read_text().splitlines():
+        if not line.strip():
+            continue
+        row = json.loads(line)
+        error = bool(row.get("user_sim_error"))
+        severity = row.get("severity") or ("critical" if error else "none")
+        key = (str(row["task_id"]), int(row.get("trial") or 0))
+        if severity not in SEVERITIES or error != (severity == "critical"):
+            raise ValueError(f"{path.name}: task {key[0]} has an inconsistent severity")
+        if "severity" in row and not row.get("note"):
+            raise ValueError(f"{path.name}: task {key[0]} has no note explaining the verdict")
+        audit[key] = severity
+    return audit
+
+
+def load_user_sim_errors(path: Any) -> set[tuple[str, int]]:
+    """The conversations the audit marked as the simulated customer's mistake."""
+    return {key for key, severity in load_simulator_audit(path).items() if severity == "critical"}

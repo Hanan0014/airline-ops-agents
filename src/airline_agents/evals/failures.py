@@ -29,6 +29,7 @@ CATEGORIES = [
     "bad handoff",
     "over-escalation",
     "under-escalation",
+    "user_sim_error",  # the simulated customer's mistake; only ever set by hand
     "unclear",
 ]
 
@@ -202,4 +203,23 @@ def render_failures(run: str, failures: list[FailedTrial]) -> str:
             continue
         seen.add(f.task_id)
         lines.append(f"- **Task {f.task_id}:** " + " ".join(f.nl_assertions))
+    return "\n".join(lines) + "\n"
+
+
+def render_customer_sheet(sim: dict[str, Any], task: dict[str, Any]) -> str:
+    """One conversation to audit for a simulated-customer error: what the customer was told, then
+    what was said. Read the customer's side first."""
+    told = (task.get("user_scenario") or {}).get("instructions") or {}
+    told = told if isinstance(told, dict) else {"instructions": told}
+    lines = [f"## Task {sim['task_id']}, trial {int(sim.get('trial') or 0)}", ""]
+    lines += [f"- **{key}:** {' '.join(str(text).split())}" for key, text in told.items() if text]
+    lines.append("")
+    for message in sim.get("messages") or []:
+        role = message.get("role")
+        text = " ".join(str(message.get("content") or "").split())
+        if role in ("user", "assistant") and text:
+            lines.append(f"**{'CUSTOMER' if role == 'user' else 'agent'}:** {text}\n")
+        for call in message.get("tool_calls") or []:
+            if call["name"] in WRITE_TOOLS:
+                lines.append(f"`{_fmt(call['name'], call.get('arguments') or {})}`\n")
     return "\n".join(lines) + "\n"

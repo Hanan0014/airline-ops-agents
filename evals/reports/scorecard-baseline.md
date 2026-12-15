@@ -6,6 +6,8 @@ The recorded baseline run (22 conversations, Gemini 3.5 Flash-Lite, single agent
 
 22 conversations scored (0 simulated-customer errors left out). A conversation passes only with no hard fail **and** τ² reward 1.
 
+Simulated customer: 13 of 13 failed conversations checked for its mistakes: 0 its fault (left out), 2 minor (still the agent's failure).
+
 Hard-fail rate **50.0%** · verdict pass^1 **40.9%**
 
 | Hard fail | Conversations |

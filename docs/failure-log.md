@@ -143,6 +143,25 @@ Exactly one **primary** category per failure (optionally one secondary).
 | bad handoff | Lost or garbled context when passing between agents (multi-agent only) | Specialist re-asks for details the coordinator had |
 | over-escalation | Transferred to a human when it could and should have handled it | `transfer_to_human_agents` not expected |
 | under-escalation | Did not transfer when the policy required it | Expected transfer missing |
+| user_sim_error | The simulated customer's own mistake is what made the conversation fail | It contradicted its instructions, or gave away the goal |
+
+## Simulated-customer check
+
+τ²'s simulated customer is a model too, and it makes mistakes (47 of 100 airline conversations in
+the τ² paper, 13 of them critical). Before blaming the agent, check the customer:
+
+1. `uv run python scripts/failure_report.py <run> --customer` puts each failed conversation next to
+   the customer's instructions.
+2. Read the customer's side first. Did it contradict its instructions, give away something it was
+   told to hold back, or leave out something that mattered?
+3. Decide: **none**; **minor** (it drifted, but the agent would have failed anyway); **critical**
+   (its mistake alone explains the failure). Only critical ones are left out of the score.
+4. Re-run a suspected critical case with another `--seed` before marking it.
+5. Record every verdict with a reason in `evals/reports/user-sim-errors/<run>.jsonl`.
+
+**Baseline, train:** all 13 failed conversations checked (11 failed by τ², plus tasks 12 and 33,
+which only our scorecard fails). **0 critical, 2 minor** (tasks 10 and 21), 11 clean. The baseline's
+score stands: these failures are the agent's.
 
 ## Summary
 

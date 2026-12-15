@@ -36,7 +36,12 @@ from airline_agents.evals.escalation import (
 )
 from airline_agents.evals.metrics import summarize, trials_from_results
 from airline_agents.evals.report import meta_from_results, render_markdown, to_json
-from airline_agents.evals.scorecard import load_user_sim_errors, render_scorecard, scorecard
+from airline_agents.evals.scorecard import (
+    load_simulator_audit,
+    load_user_sim_errors,
+    render_scorecard,
+    scorecard,
+)
 from airline_agents.evals.violations import find_violations
 from airline_agents.tools.registry import TOOLS
 
@@ -109,6 +114,7 @@ def main(
         results,
         {**tau2_labels(results), **load_labels()},
         load_user_sim_errors(USER_SIM_ERRORS_DIR / f"{args.out}.jsonl"),
+        audit=load_simulator_audit(USER_SIM_ERRORS_DIR / f"{args.out}.jsonl"),
     )
     extra_md = render_scorecard(card) + "\n" + violations_md + "\n" + extra_md
     extra_json["violations"] = violations_json
