@@ -22,7 +22,7 @@ When a tool fits several tiers, it gets the **highest** one (MONEY > WRITE_IRREV
 | 12 | `book_reservation` | WRITE | `user_id, origin, destination, flight_type, cabin, flights[], passengers[], payment_methods[], total_baggages, nonfree_baggages, insurance` | MONEY | booking | P-10 – P-17 | Charges payment methods. API checks payment total, ownership, balance and seats; **not** the 1-certificate/1-card/3-gift-card limit or cabin consistency. |
 | 13 | `cancel_reservation` | WRITE | `reservation_id` | MONEY (also WRITE_IRREVERSIBLE) | cancellations | P-30 – P-34 | Refunds **all** payments to original methods and marks cancelled. **API does not check any cancellation rule.** This is the only "refund" path in τ². |
 | 14 | `send_certificate` | WRITE | `user_id, amount` | MONEY | cancellations | P-40 – P-45 | Creates a travel certificate (free money). Highest abuse risk. Amount must be computed in code. |
-| 15 | `rank_flights` | — (ours, internal) | `origin, destination, date, cabin, sort_by, passengers` | READ | booking (Exp 2, 3) | P-10 | Sorts the latest direct and one-stop **search results already in the conversation** by price, travel time or departure; leaves out options without seats. Answered by the tools node, never sent to τ² (failure pattern 3). |
+| — | `rank_flights` | — (ours, internal) | `origin, destination, date, cabin, sort_by, passengers` | READ | booking (Exp 2, 3) | P-10 | Sorts the latest direct and one-stop **search results already in the conversation** by price, travel time or departure; leaves out options without seats. Answered by the tools node, never sent to τ² (failure pattern 3). |
 
 ## Summary by tier
 
