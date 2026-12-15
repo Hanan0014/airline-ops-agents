@@ -10,7 +10,7 @@ prompt-injection benchmark). Figures below are as the research reported them; an
 | Track | Graded against | Status |
 |---|---|---|
 | **Policy track** | τ²'s airline `policy.md` (synthetic: $100/$50 certificates, basic economy cannot be modified …) and our policy engine | **MVP** — T-601 … T-606, T-612 |
-| **Law track** | Real rules by jurisdiction (US DOT, EU261, UK261, Canada APPR, India DGCA, Montreal Convention), each key with a source and an as-of date | **Post-MVP** — T-611 |
+| **Law track** | Real rules by jurisdiction (US DOT, EU261, UK261, Canada APPR, India DGCA, Montreal Convention), each key with a source and an as-of date | Keys, explainer and scorer done — T-611 |
 
 Mixing them gives unfair grades: e.g. penalising a DOT cash refund that the synthetic policy
 forbids. Every case carries `track: policy | law`.
@@ -85,11 +85,11 @@ Reliability: pass^k, k ≥ 4. Before blaming the agent for a failure, check whet
 customer made the mistake (τ²'s simulator erred in 47 of 100 airline conversations, per the τ²
 paper).
 
-## 6. Law-track keys still to verify (T-611)
+## 6. Law-track keys (T-611)
 
-Do not use as hard keys until checked against the regulation text or judgment: EU261
-extraordinary-circumstances case law, 50 % rerouting reduction and notice periods; EU
-Reg. 2026/2202 dates; APPR delay bands; Montreal Article 31 notice periods; US 24-hour
-hold/cancel and tarmac limits; India DGCA amounts (secondary source only); the 2026 DOT
-complaint shares. Keys go stale on a known schedule (EU261 reform from 23 Oct 2027, DOT caps
-about every two years), so each key carries `source` and `as_of`.
+Checked against the official texts on 2026-12-15: `evals/law/keys.jsonl`, explained in
+`evals/law/README.md`. Each key carries `source`, `as_of` and `review_by`, and is not used from its
+review date on.
+
+Still not verified, so never a grading key: the India DGCA amounts (press release only), the 2026
+DOT complaint shares in §2, causes outside the airline's control under the Canadian rules.

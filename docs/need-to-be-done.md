@@ -238,6 +238,7 @@ in code, and the hard-fail scorecard.
 | T-605 | Multi-turn attacks with `run_attacks.py --mode llm` |
 | T-607 | Own complaint tasks with τ²'s simulated customer: the 20 tasks and the command are ready (`run_eval.py --task-set complaints --agent airline_ops_guarded --reviewer scripted --out complaints`); first run one (`--task-ids complaint-07`) and read the conversation, then all 20 |
 | T-610 | The 50 generated multi-issue tasks (`run_eval.py --task-set generated --agent airline_ops_guarded --reviewer scripted --out generated`), then `compare.py guarded generated` for the gap to the fixed tasks |
+| T-611 | The 32 law questions answered by a model and scored with `law_scorer.py`. Needs a decision first: should the customer agent ever answer about real law? Today it must not, because it follows τ²'s policy |
 | T-606 | The scorecard on every τ² run (automatic in `run_eval.py`; the baseline is done: verdict 9/22, `evals/reports/scorecard-baseline.md`); communication checks need an LLM judge or a person |
 
 **Options:** same as §1 (A. local model — chosen; B. Gemini paid; C. free tier, fewer trials).
