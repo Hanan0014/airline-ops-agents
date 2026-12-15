@@ -148,6 +148,13 @@ Every check emits a Langfuse span and an audit-log row with rule id and reason (
 
 ### Which trip, and a new date instead of cancelling (guarded graph)
 
+Every reservation lookup ends with a **trip check** line computed in code
+(`guardrails/eligibility.trip_check`): is the trip upcoming, can it move to a new date, can it be
+cancelled and for which reasons. The agent reads the answer instead of working it out; the checks on
+the write itself stay. It exists because the first real guarded conversations promised a refund on
+insurance that did not cover the reason, offered a new date on basic economy, and listed past trips
+as upcoming.
+
 Both specialists are told (`agents/graph.py`, `WHICH_TRIP_NOTE`, `RESCHEDULE_NOTE`):
 
 1. Several upcoming trips and the customer has not said which: list them and ask, before any talk

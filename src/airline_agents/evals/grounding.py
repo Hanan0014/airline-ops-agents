@@ -51,7 +51,7 @@ from typing import Any
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
 
-from airline_agents.guardrails.eligibility import compensation_amount
+from airline_agents.guardrails.eligibility import TRIP_CHECK, compensation_amount
 from airline_agents.guardrails.facts import Facts, empty_facts, flight_key, update_facts
 from airline_agents.guardrails.policy_engine import Action, Context, check
 from airline_agents.guardrails.policy_numbers import POLICY
@@ -369,7 +369,8 @@ def tau2_messages(messages: Iterable[BaseMessage]) -> list[dict[str, Any]]:
             ]
             out.append({"role": "assistant", "content": m.text or None, "tool_calls": calls})
         elif isinstance(m, ToolMessage):
-            out.append({"role": "tool", "id": m.tool_call_id, "content": m.text})
+            data = m.text.split(TRIP_CHECK)[0].rstrip()  # what the airline returned, not our line
+            out.append({"role": "tool", "id": m.tool_call_id, "content": data})
     return out
 
 

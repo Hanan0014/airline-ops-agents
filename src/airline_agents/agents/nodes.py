@@ -32,6 +32,7 @@ from langgraph.types import Command, interrupt
 
 from airline_agents.agents.specialist import TRANSFER_TOOL, AgentState
 from airline_agents.guardrails.audit import masked_args
+from airline_agents.guardrails.eligibility import trip_check
 from airline_agents.guardrails.escalation_rules import (
     ask_text,
     cannot_use_automation,
@@ -463,6 +464,10 @@ def make_tools_node(
             shown, withheld = withhold_result(name, args, result, identity)
             if withheld is not None:
                 events.append(withheld)
+            elif name == "get_reservation_details":
+                looked_up = facts_from_result(name, args, result)["reservations"]
+                for reservation in looked_up.values():
+                    shown = f"{shown}\n\n{trip_check(reservation)}"
         if planned and not result.startswith("Error"):
             extra["plan"] = advanced(plan)  # a failed step keeps the plan where it was
         if keys:

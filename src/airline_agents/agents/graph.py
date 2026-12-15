@@ -73,10 +73,15 @@ PLAN_NOTE = (
     f"make exactly those calls in that order. A single change, or changes that do not depend "
     f"on each other, need no plan."
 )
+TRIP_CHECK_NOTE = (
+    "Trip check (computed in code): every reservation you look up ends with a line saying whether "
+    "the trip is upcoming, whether it can move to a new date and whether it can be cancelled. "
+    "Follow that line; do not work these out yourself and do not tell the customer otherwise."
+)
 WHICH_TRIP_NOTE = (
     "Which trip (checked in code): when the customer wants to cancel or change a trip and has not "
     "said which one, do not guess. Once they are verified, look up every reservation on their "
-    "profile. If two or more are upcoming, show a short numbered list (reservation id, from, to, "
+    "profile. If the trip check says two or more are upcoming, show a short numbered list of those (reservation id, from, to, "
     "date) and ask which one they mean, before you discuss rules, prices or refunds. If only one "
     'is upcoming, name it and carry on. If the customer described the trip ("the Miami one") and '
     "one trip fits, show the list, say which one you understood and ask if that is right."
@@ -86,8 +91,8 @@ RESCHEDULE_NOTE = (
     "- Before cancelling, ask why the customer wants to cancel, unless they already said.\n"
     "- If a new date could solve it (an emergency, illness, a change of plans, a clash on that "
     "day), offer once to move the trip to another date instead. Do not offer it if they no longer "
-    "need the trip or already said no, if the reservation is basic economy (its flights cannot be "
-    "changed), or if any of its flights has been flown. If they say no, continue with the "
+    "need the trip or already said no, or if the trip check says no new date (basic economy, or "
+    "flown). If they say no, continue with the "
     "cancellation and do not ask again.\n"
     "- If they say yes, ask which day they want, or how many days later, and work out the date. "
     "For a round trip, also ask which direction to move.\n"
@@ -111,7 +116,7 @@ def offer_reschedule() -> bool:
 
 def guarded_note() -> str:
     """What both specialists are told in the guarded graph only."""
-    notes = [IDENTITY_NOTE, PLAN_NOTE, WHICH_TRIP_NOTE]
+    notes = [IDENTITY_NOTE, PLAN_NOTE, TRIP_CHECK_NOTE, WHICH_TRIP_NOTE]
     if offer_reschedule():
         notes.append(RESCHEDULE_NOTE)
     return "\n\n".join(notes)

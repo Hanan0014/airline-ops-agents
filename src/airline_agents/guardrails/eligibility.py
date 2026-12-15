@@ -6,6 +6,7 @@ decides eligibility or amounts; it only explains what these return.
 
     can_cancel(reservation, reason, now)          → ALLOW / NEEDS_APPROVAL / BLOCK (P-31/32/34)
     compensation_amount(user, reservation, event) → $ amount or None (P-41/42/43)
+    trip_check(reservation)                       → what the agent is told about a looked-up trip
 
 `segments` are the reservation's flights with any *looked-up* status: a customer saying "the
 airline cancelled it" changes nothing until get_flight_status says so (P-45).
@@ -21,6 +22,7 @@ from airline_agents.guardrails.decision import ALLOW, Decision, block
 from airline_agents.guardrails.policy_numbers import POLICY, PolicyNumbers
 
 POLICY_NOW = POLICY.now  # τ² policy clock (EST)
+TRIP_CHECK = "Trip check (by code):"  # starts the line added to a reservation lookup
 FLOWN_STATUSES = {"landed", "flying", "departed"}
 COVERED_REASON = re.compile(
     r"\b(sick|ill|illness|health|medical|hospital|doctor|surgery|injur\w*|pregnan\w*|"
@@ -115,3 +117,37 @@ def compensation_amount(
     if per is None or not compensation_eligible(user, reservation):
         return None
     return per * len(reservation.get("passengers") or [])
+
+
+def trip_check(reservation: dict[str, Any], numbers: PolicyNumbers = POLICY) -> str:
+    """Upcoming? New date possible? Cancellable? Added to a lookup, so the agent reads the answer
+    instead of working it out (train task 47: three mistakes). The checks on the write stay."""
+    flights = reservation.get("flights") or []
+    past = [flown(f, numbers.now) for f in flights]
+    if reservation.get("status") == "cancelled" or (past and all(past)):
+        why = "cancelled" if reservation.get("status") == "cancelled" else "flown"
+        return (
+            f"{TRIP_CHECK} NOT upcoming: already {why}; leave it out of a list of "
+            "upcoming trips. New date: no. Cancel: no."
+        )
+    if any(past):
+        return (
+            f"{TRIP_CHECK} partly flown. New date: no. Cancel: no, transfer the customer "
+            "to a human agent if they want to cancel."
+        )
+    if reservation.get("cabin") == "basic_economy":
+        new_date = "no, basic economy flights cannot be changed; do not offer it"
+    else:
+        new_date = "possible"
+    disrupted = "get_flight_status shows the airline cancelled a flight"
+    uninsured = {**reservation, "insurance": "no"}
+    if can_cancel(uninsured, "", numbers.now, numbers=numbers).outcome == "ALLOW":
+        cancel = "yes, for any reason"
+    elif reservation.get("insurance") == "yes":
+        cancel = (
+            "only for a health or weather reason (what the insurance covers), or if "
+            f"{disrupted}. For any other reason do not promise a refund: say it is not covered"
+        )
+    else:
+        cancel = f"no, unless {disrupted}"
+    return f"{TRIP_CHECK} Upcoming. New date: {new_date}. Cancel: {cancel}."
