@@ -30,7 +30,7 @@ flowchart LR
     CO --> BK[Booking & Changes<br/>ReAct agent]
     CO --> CX[Cancellations & Compensation<br/>ReAct agent]
     BK <-->|handoff + context built in code| CX
-    BK & CX -->|proposed tool call| G[Tools node<br/>11 checks in deterministic code]
+    BK & CX -->|proposed tool call| G[Tools node<br/>12 checks in deterministic code]
     G -->|ALLOW| T[Airline backend<br/>τ² airline env / real API later]
     G -->|NEEDS_APPROVAL| H[Human approval<br/>API or Telegram · 15 min timeout]
     H -->|approve / edit| T
