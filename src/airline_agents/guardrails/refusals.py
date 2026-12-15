@@ -6,12 +6,14 @@ the rule in words the customer understands, without rule ids or internal jargon.
 
 from __future__ import annotations
 
+from airline_agents.guardrails.policy_numbers import POLICY
+
 PLAIN = {
     # cancellation
     "P-31": "Part of this trip has already been flown, so I can't cancel it here; I'll transfer "
     "you to a colleague who can look at your options.",
     "P-32": "I'm sorry, this booking can't be cancelled for a refund: it was booked more than "
-    "24 hours ago, none of its flights was cancelled by the airline, it isn't business class "
+    f"{POLICY.cancel_window_hours} hours ago, none of its flights was cancelled by the airline, it isn't business class "
     "and it has no travel insurance that covers your reason.",
     "P-34": "This reservation has already been cancelled.",
     # compensation
@@ -19,8 +21,10 @@ PLAIN = {
     "flight.",
     "P-41": "I'm sorry, compensation is only available to silver and gold members, travellers "
     "with travel insurance, or business class bookings.",
-    "P-42": "For a cancelled flight the compensation is a $100 travel certificate per passenger.",
-    "P-43": "For a delayed flight, I can offer a $50 travel certificate per passenger once your "
+    "P-42": "For a cancelled flight the compensation is a "
+    f"${POLICY.certificate_cancelled} travel certificate per passenger.",
+    "P-43": f"For a delayed flight, I can offer a ${POLICY.certificate_delayed} travel certificate "
+    "per passenger once your "
     "change or cancellation has been done.",
     "P-44": "I can only offer compensation for a flight that was actually delayed or cancelled, "
     "and I couldn't find one on your reservations.",

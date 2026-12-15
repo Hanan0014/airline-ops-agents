@@ -5,6 +5,9 @@ Source: `tau2-bench` @ `c06b07d`, `data/tau2/domains/airline/policy.md`. Each ru
 
 Policy clock: **2024-05-15 15:00:00 EST**.
 
+The numbers in these rules (fees, limits, free bags, the 24-hour window, certificate amounts) live in
+`guardrails/policy_numbers.py`; a test compares them with the policy text (T-608).
+
 ## General (P-0x)
 
 | ID | Rule | Applies to | Enforced by τ² API? |

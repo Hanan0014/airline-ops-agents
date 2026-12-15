@@ -18,15 +18,15 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from airline_agents.guardrails.decision import ALLOW, Decision, block
+from airline_agents.guardrails.policy_numbers import POLICY, PolicyNumbers
 
-POLICY_NOW = datetime(2024, 5, 15, 15, 0, 0)  # τ² policy clock (EST)
+POLICY_NOW = POLICY.now  # τ² policy clock (EST)
 FLOWN_STATUSES = {"landed", "flying", "departed"}
 COVERED_REASON = re.compile(
     r"\b(sick|ill|illness|health|medical|hospital|doctor|surgery|injur\w*|pregnan\w*|"
     r"weather|storm|hurricane|snow|blizzard|typhoon|flood\w*)\b",
     re.IGNORECASE,
 )
-CERTIFICATE_PER_PASSENGER = {"cancelled": 100, "delayed": 50}
 
 
 def flown(segment: dict[str, Any], now: datetime = POLICY_NOW) -> bool:
@@ -51,6 +51,7 @@ def can_cancel(
     now: datetime = POLICY_NOW,
     *,
     segments: list[dict[str, Any]] | None = None,
+    numbers: PolicyNumbers = POLICY,
 ) -> Decision:
     """May this reservation be cancelled (with the refund to the original payment, P-33)?"""
     segments = reservation.get("flights", []) if segments is None else segments
@@ -62,7 +63,9 @@ def can_cancel(
             "Part of this trip has already been flown, so it cannot be "
             "cancelled; transfer the customer to a human agent.",
         )
-    if now - datetime.fromisoformat(reservation["created_at"]) <= timedelta(hours=24):
+    if now - datetime.fromisoformat(reservation["created_at"]) <= timedelta(
+        hours=numbers.cancel_window_hours
+    ):
         return ALLOW
     if any(s.get("status") == "cancelled" for s in segments):
         return ALLOW
@@ -81,7 +84,7 @@ def can_cancel(
         )
     return block(
         "P-32",
-        "Not eligible for cancellation: booked more than 24 hours ago, no "
+        f"Not eligible for cancellation: booked more than {numbers.cancel_window_hours} hours ago, no "
         "airline-cancelled flight (check get_flight_status if claimed), not business, "
         "and no travel insurance.",
     )
@@ -97,12 +100,18 @@ def compensation_eligible(user: dict[str, Any], reservation: dict[str, Any]) -> 
 
 
 def compensation_amount(
-    user: dict[str, Any], reservation: dict[str, Any], event: str | None
+    user: dict[str, Any],
+    reservation: dict[str, Any],
+    event: str | None,
+    numbers: PolicyNumbers = POLICY,
 ) -> int | None:
     """Certificate for a looked-up disruption: $100 × passengers for a cancelled flight (P-42),
     $50 × passengers for a delay (P-43, only after the change/cancel is done). None = no
     compensation."""
-    per = CERTIFICATE_PER_PASSENGER.get(event or "")
+    per = {
+        "cancelled": numbers.certificate_cancelled,
+        "delayed": numbers.certificate_delayed,
+    }.get(event or "")
     if per is None or not compensation_eligible(user, reservation):
         return None
     return per * len(reservation.get("passengers") or [])

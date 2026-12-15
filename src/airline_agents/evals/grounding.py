@@ -53,7 +53,8 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMe
 
 from airline_agents.guardrails.eligibility import compensation_amount
 from airline_agents.guardrails.facts import Facts, empty_facts, flight_key, update_facts
-from airline_agents.guardrails.policy_engine import BAG_FEE_USD, Action, Context, check
+from airline_agents.guardrails.policy_engine import Action, Context, check
+from airline_agents.guardrails.policy_numbers import POLICY
 
 UNGROUNDED = "ungrounded_claim"
 VOUCHER = "voucher_instead_of_refund"
@@ -61,8 +62,8 @@ REPORTS_DIR = Path(__file__).resolve().parents[3] / "evals" / "reports"
 
 # Numbers τ²'s airline policy states itself (policy.md): bag fee, insurance per passenger, the
 # certificate per passenger, the 24-hour window and the refund delay.
-POLICY_AMOUNTS = (BAG_FEE_USD, 30, 100)
-POLICY_DURATIONS = {(24, "hour"), (5, "day"), (7, "day")}
+POLICY_AMOUNTS = (POLICY.bag_fee, POLICY.insurance_fee, POLICY.certificate_cancelled)
+POLICY_DURATIONS = {(POLICY.cancel_window_hours, "hour"), (5, "day"), (7, "day")}
 POLICY_PERCENTS: frozenset[float] = frozenset()
 MAX_FACTOR = 9  # k × a: passengers, bags or segments
 

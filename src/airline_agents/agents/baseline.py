@@ -28,6 +28,7 @@ from airline_agents.agents.specialist import (
     ToolCallingModel,
     make_specialist_node,
 )
+from airline_agents.guardrails.policy_numbers import with_numbers
 from airline_agents.tools.backend import AirlineBackend, call_tool
 from airline_agents.tools.errors import ToolError
 from airline_agents.tools.registry import TOOLS
@@ -49,7 +50,9 @@ How to work:
 
 
 def system_prompt(policy: str) -> str:
-    return f"<instructions>\n{AGENT_INSTRUCTIONS}</instructions>\n<policy>\n{policy}\n</policy>"
+    """The policy text carries the same numbers the policy engine uses (policy_numbers)."""
+    text = with_numbers(policy)
+    return f"<instructions>\n{AGENT_INSTRUCTIONS}</instructions>\n<policy>\n{text}\n</policy>"
 
 
 def start_input(greeting: str) -> dict[str, Any]:

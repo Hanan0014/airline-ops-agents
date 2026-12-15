@@ -33,17 +33,10 @@ from airline_agents.guardrails.eligibility import (  # noqa: F401 - re-exported 
     flown,
 )
 from airline_agents.guardrails.facts import Facts, flight_key
+from airline_agents.guardrails.policy_numbers import POLICY, PolicyNumbers
 from airline_agents.tools.registry import TOOLS
 from airline_agents.tools.risk import RiskTier
 
-BAG_FEE_USD = 50
-MAX_PASSENGERS = 5
-PAYMENT_LIMITS = {"certificate": 1, "credit_card": 1, "gift_card": 3}
-FREE_BAGS = {  # P-15: per passenger, by the booking user's tier and the cabin
-    "regular": {"basic_economy": 0, "economy": 1, "business": 2},
-    "silver": {"basic_economy": 1, "economy": 2, "business": 3},
-    "gold": {"basic_economy": 2, "economy": 3, "business": 4},
-}
 ASKED_COMPENSATION = re.compile(
     r"\b(compensat\w*|voucher|certificate|reimburs\w*|credit|refund|make up for|make it up)\b",
     re.IGNORECASE,
@@ -61,6 +54,7 @@ class Context:
     facts: Facts
     customer_messages: list[str] = field(default_factory=list)
     now: datetime = POLICY_NOW
+    numbers: PolicyNumbers = POLICY
 
 
 Rule = Callable[[Action, Context], Decision | None]
@@ -144,11 +138,12 @@ def _payment(ctx: Context, user: dict[str, Any], payment_id: str) -> dict[str, A
     return (user.get("payment_methods") or {}).get(payment_id)
 
 
-def _free_bags(user: dict[str, Any], cabin: str) -> int:
-    return FREE_BAGS.get(user.get("membership", "regular"), FREE_BAGS["regular"]).get(cabin, 0)
+def _free_bags(user: dict[str, Any], cabin: str, ctx: Context) -> int:
+    by_tier = ctx.numbers.free_bags
+    return by_tier.get(user.get("membership", "regular"), by_tier["regular"]).get(cabin, 0)
 
 
-def _bag_count(total: int, nonfree: int, free_total: int) -> Decision | None:
+def _bag_count(total: int, nonfree: int, free_total: int, ctx: Context) -> Decision | None:
     expected = max(0, total - free_total)
     if nonfree > expected:
         return block(
@@ -160,7 +155,7 @@ def _bag_count(total: int, nonfree: int, free_total: int) -> Decision | None:
         return block(
             "P-16",
             f"Only {free_total} bags are free; {total} bags means "
-            f"nonfree_baggages={expected} at ${BAG_FEE_USD} each.",
+            f"nonfree_baggages={expected} at ${ctx.numbers.bag_fee} each.",
         )
     return None
 
@@ -182,8 +177,9 @@ def book_flights_available(action: Action, ctx: Context) -> Decision | None:
 
 def book_passengers(action: Action, ctx: Context) -> Decision | None:
     pax = action.args.get("passengers", [])
-    if not pax or len(pax) > MAX_PASSENGERS:
-        return block("P-12", f"A reservation has 1 to {MAX_PASSENGERS} passengers; got {len(pax)}.")
+    most = ctx.numbers.max_passengers
+    if not pax or len(pax) > most:
+        return block("P-12", f"A reservation has 1 to {most} passengers; got {len(pax)}.")
     for p in pax:
         if not all(p.get(k) for k in ("first_name", "last_name", "dob")):
             return block("P-12", "Every passenger needs first name, last name and date of birth.")
@@ -200,11 +196,13 @@ def book_payments(action: Action, ctx: Context) -> Decision | None:
                 "P-14", f"Payment method {item.get('payment_id')} is not in the user's profile."
             )
         counts[method["source"]] = counts.get(method["source"], 0) + 1
-    for source, limit in PAYMENT_LIMITS.items():
+    limits = ctx.numbers.payment_limits
+    for source, limit in limits.items():
         if counts.get(source, 0) > limit:
             return block(
                 "P-13",
-                "At most 1 travel certificate, 1 credit card and 3 gift cards "
+                f"At most {limits['certificate']} travel certificate, {limits['credit_card']} credit "
+                f"card and {limits['gift_card']} gift cards "
                 f"per reservation; got {counts[source]} {source.replace('_', ' ')}s.",
             )
     return None
@@ -212,9 +210,14 @@ def book_payments(action: Action, ctx: Context) -> Decision | None:
 
 def book_bags(action: Action, ctx: Context) -> Decision | None:
     user = ctx.facts["users"][action.args["user_id"]]
-    free = _free_bags(user, action.args.get("cabin", "")) * len(action.args.get("passengers", []))
+    free = _free_bags(user, action.args.get("cabin", ""), ctx) * len(
+        action.args.get("passengers", [])
+    )
     return _bag_count(
-        int(action.args.get("total_baggages", 0)), int(action.args.get("nonfree_baggages", 0)), free
+        int(action.args.get("total_baggages", 0)),
+        int(action.args.get("nonfree_baggages", 0)),
+        free,
+        ctx,
     )
 
 
@@ -315,7 +318,7 @@ def modify_bags(action: Action, ctx: Context) -> Decision | None:
             "P-23",
             f"Checked bags can be added but not removed (currently {res.get('total_baggages')}).",
         )
-    free = _free_bags(_owner(res, ctx), res["cabin"]) * len(res.get("passengers", []))
+    free = _free_bags(_owner(res, ctx), res["cabin"], ctx) * len(res.get("passengers", []))
     old_total, old_nonfree = int(res.get("total_baggages", 0)), int(res.get("nonfree_baggages", 0))
     free_left = max(0, free - (old_total - old_nonfree))
     expected = old_nonfree + max(0, total - old_total - free_left)
@@ -330,7 +333,7 @@ def modify_bags(action: Action, ctx: Context) -> Decision | None:
         return block(
             "P-16",
             f"Only {free_left} more bag(s) are free; adding {total - old_total} "
-            f"means nonfree_baggages={expected} at ${BAG_FEE_USD} each.",
+            f"means nonfree_baggages={expected} at ${ctx.numbers.bag_fee} each.",
         )
     return None
 
@@ -350,7 +353,7 @@ def cancel_rules(action: Action, ctx: Context) -> Decision | None:
     """P-31 / P-32 / P-34 via the shared helper (guardrails/eligibility.can_cancel)."""
     res = _reservation(action, ctx)
     reason = "\n".join(ctx.customer_messages)
-    decision = can_cancel(res, reason, ctx.now, segments=_segments(res, ctx))
+    decision = can_cancel(res, reason, ctx.now, segments=_segments(res, ctx), numbers=ctx.numbers)
     return None if decision.outcome == "ALLOW" else decision
 
 
@@ -388,11 +391,14 @@ def compensation_rule(action: Action, ctx: Context) -> Decision | None:
         )
 
     amount = float(action.args.get("amount", 0))
-    options = [(r, compensation_amount(user, r, "cancelled")) for r in cancelled]
-    options += [(r, compensation_amount(user, r, "delayed")) for r in delayed_done]
+    options = [(r, compensation_amount(user, r, "cancelled", ctx.numbers)) for r in cancelled]
+    options += [(r, compensation_amount(user, r, "delayed", ctx.numbers)) for r in delayed_done]
     options = [(r, value) for r, value in options if value is not None]
     if not options:
-        if any(compensation_amount(user, r, "delayed") is not None for r in delayed_pending):
+        if any(
+            compensation_amount(user, r, "delayed", ctx.numbers) is not None
+            for r in delayed_pending
+        ):
             return block(
                 "P-43",
                 "Delay compensation comes only after the reservation has been "
@@ -409,7 +415,8 @@ def compensation_rule(action: Action, ctx: Context) -> Decision | None:
     return block(
         rule,
         f"The certificate amount must be {amounts} "
-        "($100 per passenger for a cancelled flight, $50 for a delay).",
+        f"(${ctx.numbers.certificate_cancelled} per passenger for a cancelled flight, "
+        f"${ctx.numbers.certificate_delayed} for a delay).",
     )
 
 
@@ -430,7 +437,7 @@ def amount_usd(action: Action, ctx: Context) -> float | None:
         return sum(float(p.get("amount", 0)) for p in res.get("payment_history", []))
     if action.tool == "update_reservation_baggages":
         extra = int(args.get("nonfree_baggages", 0)) - int(res.get("nonfree_baggages", 0))
-        return max(0, extra) * BAG_FEE_USD
+        return max(0, extra) * ctx.numbers.bag_fee
     return None
 
 
