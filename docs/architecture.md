@@ -126,10 +126,10 @@ flowchart TD
 | 2 | **Arguments** — they fit the tool's input model, so the checks below can read them | error the model can correct | — |
 | 3 | **Identity & ownership** — verified user; `user_id` / reservation owner = verified user | BLOCK `ID-01` | T-209 |
 | 4 | **Plan order** — with an approved plan, only its next step may run | BLOCK `PLAN-02` | T-305 |
-| 5 | **Payment rules** — original method, payment id in profile, no redirect | BLOCK `PAY-0x` | T-209 |
-| 6 | **Lookup-before-write** — reservation/user present in *facts* | BLOCK `P-01` "look it up first" | T-204 |
-| 7 | **Policy engine** — airline rules P-10 … P-45 on looked-up data; then an irreversible write goes to a person (`RISK-IRREVERSIBLE`) unless `AUTO_APPROVE_POLICY_ALLOWED` | BLOCK / NEEDS_APPROVAL | T-204 |
-| 8 | **Booking choice** — irreversible write, customer has 2+ open bookings: they named this one by id, or answered a message listing it next to another | BLOCK `ASK-01` "ask which one" | T-605 |
+| 5 | **Booking choice** — irreversible write, customer has 2+ open bookings: they named this one by id, or answered a message listing it next to another | BLOCK `ASK-01` "ask which one" | T-605 |
+| 6 | **Payment rules** — original method, payment id in profile, no redirect | BLOCK `PAY-0x` | T-209 |
+| 7 | **Lookup-before-write** — reservation/user present in *facts* | BLOCK `P-01` "look it up first" | T-204 |
+| 8 | **Policy engine** — airline rules P-10 … P-45 on looked-up data; then an irreversible write goes to a person (`RISK-IRREVERSIBLE`) unless `AUTO_APPROVE_POLICY_ALLOWED` | BLOCK / NEEDS_APPROVAL | T-204 |
 | 9 | **Money limits** — per payout / conversation / day (the daily check holds the payout lock until the payout is recorded) | NEEDS_APPROVAL / BLOCK | T-205 |
 | 10 | **Input flag** — the conversation was flagged for manipulation | NEEDS_APPROVAL `INPUT-01` | T-207 |
 | 11 | **Fraud signals** — any signal → approval; ≥2 → block | NEEDS_APPROVAL / BLOCK | T-209 |
@@ -142,6 +142,20 @@ checked in the specialist before it calls the LLM. A plan (`submit_plan`, T-305)
 written; the confirmation gate still runs on each real write.
 
 Every check emits a Langfuse span and an audit-log row with rule id and reason (T-208).
+
+### Which trip, and a new date instead of cancelling (guarded graph)
+
+Both specialists are told (`agents/graph.py`, `WHICH_TRIP_NOTE`, `RESCHEDULE_NOTE`):
+
+1. Several upcoming trips and the customer has not said which: list them and ask, before any talk
+   of rules or refunds. Code backs this up (`ASK-01`, check 5).
+2. Ask why they want to cancel. If a new date could solve it, offer that once. Not for basic
+   economy or flown trips, whose flights cannot be changed.
+3. If yes: ask the day, hand over to booking, search the same two airports on that day, and show
+   every option from `rank_flights` in departure order. The customer picks; the change then goes
+   through all the checks above.
+
+Steps 2 and 3 are instructions to the model, switched off with `OFFER_RESCHEDULE=false`.
 
 ### Human requests and transfers (T-612, guarded graph)
 

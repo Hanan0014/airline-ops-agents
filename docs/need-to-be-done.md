@@ -294,3 +294,17 @@ all 6.
 **Still to check with the local model.** In those three tasks the customer described the trip by
 route, not by id, so a correct agent will also be asked to list the bookings first. Count the
 extra turns, and any passing trial lost, in the first guarded run.
+
+## 10. Does offering a new date cost benchmark score?
+
+**Status:** built 2026-12-15 and on by default; waits for the local model to be measured.
+
+Before cancelling, the agent asks why and may offer a new date. The τ² policy does not mention such
+an offer and says not to give information or procedures the user or the tools did not provide, so
+the simulated customer may accept a change its task does not expect, or the talk may get longer.
+
+| Option | Effect |
+|---|---|
+| A. Run the guarded train split with `OFFER_RESCHEDULE` on and off, then choose (recommended) | shows the cost; two runs |
+| B. Off for benchmark runs, on for live use | safest score; the benchmark then tests a slightly different agent, which the results must say |
+| C. On everywhere | one agent; any score loss is accepted |
