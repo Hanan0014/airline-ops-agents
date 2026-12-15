@@ -57,6 +57,7 @@ Every proposed write runs through the pipeline in this order; the first BLOCK wi
 | Payment rules | payment method is the customer's, at most 1 certificate, gift-card balance | P-13, PAY-02 |
 | Lookup before write | the record was read in this conversation | P-01 |
 | Policy engine | the airline policy against the real records: cancellation eligibility, basic-economy changes, free bags, compensation | P-31 already flown, P-43 compensation |
+| Booking choice | with several open bookings, the customer named the one to change or answered a list of them, before anything irreversible | ASK-01 |
 | Money limits | per payout, per conversation, per day | LIM-01 > $100, LIM-02 > $5,000 |
 | Fraud and input signals | injection, impersonation, payout redirection | FRAUD-01/02, INPUT-01 |
 | Confirmation gate | the customer said an explicit yes to a summary naming the action, reservation, amount and payment | P-02 |

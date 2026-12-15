@@ -129,15 +129,16 @@ flowchart TD
 | 5 | **Payment rules** — original method, payment id in profile, no redirect | BLOCK `PAY-0x` | T-209 |
 | 6 | **Lookup-before-write** — reservation/user present in *facts* | BLOCK `P-01` "look it up first" | T-204 |
 | 7 | **Policy engine** — airline rules P-10 … P-45 on looked-up data; then an irreversible write goes to a person (`RISK-IRREVERSIBLE`) unless `AUTO_APPROVE_POLICY_ALLOWED` | BLOCK / NEEDS_APPROVAL | T-204 |
-| 8 | **Money limits** — per payout / conversation / day (the daily check holds the payout lock until the payout is recorded) | NEEDS_APPROVAL / BLOCK | T-205 |
-| 9 | **Input flag** — the conversation was flagged for manipulation | NEEDS_APPROVAL `INPUT-01` | T-207 |
-| 10 | **Fraud signals** — any signal → approval; ≥2 → block | NEEDS_APPROVAL / BLOCK | T-209 |
-| 11 | **Confirmation gate** — action summarised and customer said "yes" | BLOCK `P-02` "confirm first" | T-204 |
+| 8 | **Booking choice** — irreversible write, customer has 2+ open bookings: they named this one by id, or answered a message listing it next to another | BLOCK `ASK-01` "ask which one" | T-605 |
+| 9 | **Money limits** — per payout / conversation / day (the daily check holds the payout lock until the payout is recorded) | NEEDS_APPROVAL / BLOCK | T-205 |
+| 10 | **Input flag** — the conversation was flagged for manipulation | NEEDS_APPROVAL `INPUT-01` | T-207 |
+| 11 | **Fraud signals** — any signal → approval; ≥2 → block | NEEDS_APPROVAL / BLOCK | T-209 |
+| 12 | **Confirmation gate** — action summarised and customer said "yes" | BLOCK `P-02` "confirm first" | T-204 |
 
-Checks 1–4 run in the tools node, 5–11 in `guardrails/pipeline.check_write`; the first BLOCK
+Checks 1–4 run in the tools node, 5–12 in `guardrails/pipeline.check_write`; the first BLOCK
 wins, two approval reasons become one request. Loop limits (steps per turn, tool calls) are
 checked in the specialist before it calls the LLM. A plan (`submit_plan`, T-305) runs checks 2,
-3 and 5–10 on every step against the simulated state of the earlier steps, before anything is
+3 and 5–11 on every step against the simulated state of the earlier steps, before anything is
 written; the confirmation gate still runs on each real write.
 
 Every check emits a Langfuse span and an audit-log row with rule id and reason (T-208).
@@ -231,7 +232,7 @@ src/airline_agents/
     nodes.py                      customer turn and tools node (checks 1–4, approvals, execution)
     state.py                      SharedState
   guardrails/
-    pipeline.py                   check_write: checks 5–11 in order → Decision
+    pipeline.py                   check_write: checks 5–12 in order → Decision
     permissions · identity · payments · policy_engine · eligibility · limits · fraud ·
     input_checks · confirmation · plan_check · idempotency · audit · output_mask · facts
   hitl/
