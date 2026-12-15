@@ -1,0 +1,83 @@
+{
+  "id": "dis-08",
+  "type": "missed_connection",
+  "situation": "missed",
+  "event": {
+    "type": "FLIGHT_DELAYED",
+    "flight_number": "HAT270",
+    "date": "2024-05-21",
+    "delay_minutes": 90
+  },
+  "db_patch": [
+    {
+      "flight_number": "HAT270",
+      "date": "2024-05-21",
+      "set": {
+        "status": "delayed",
+        "estimated_departure_time_est": "2024-05-21T12:30:00",
+        "estimated_arrival_time_est": "2024-05-21T14:30:00"
+      }
+    }
+  ],
+  "special_needs": [
+    "JBYKQ0"
+  ],
+  "affected_reservations": [
+    "IJVS5N",
+    "JBYKQ0",
+    "ODH78Z",
+    "V25KYO",
+    "YC4Y1J"
+  ],
+  "passengers": 9,
+  "priority_order": [
+    "YC4Y1J",
+    "JBYKQ0",
+    "V25KYO",
+    "ODH78Z",
+    "IJVS5N"
+  ],
+  "expected_actions": [
+    {
+      "reservation_id": "YC4Y1J",
+      "action": "rebook",
+      "cabin": "business",
+      "flights": [
+        {
+          "flight_number": "HAT270",
+          "date": "2024-05-21"
+        },
+        {
+          "flight_number": "HAT216",
+          "date": "2024-05-22"
+        },
+        {
+          "flight_number": "HAT247",
+          "date": "2024-05-25"
+        },
+        {
+          "flight_number": "HAT192",
+          "date": "2024-05-25"
+        }
+      ],
+      "arrives": "2024-05-22T07:00:00",
+      "minutes_late": 900
+    },
+    {
+      "reservation_id": "JBYKQ0",
+      "action": "notify"
+    },
+    {
+      "reservation_id": "V25KYO",
+      "action": "notify"
+    },
+    {
+      "reservation_id": "ODH78Z",
+      "action": "notify"
+    },
+    {
+      "reservation_id": "IJVS5N",
+      "action": "notify"
+    }
+  ]
+}

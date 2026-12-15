@@ -1,0 +1,128 @@
+{
+  "id": "dis-04",
+  "type": "cancelled_flight",
+  "situation": "mixed",
+  "event": {
+    "type": "FLIGHT_CANCELLED",
+    "flight_number": "HAT298",
+    "date": "2024-05-24",
+    "delay_minutes": 0
+  },
+  "db_patch": [
+    {
+      "flight_number": "HAT298",
+      "date": "2024-05-24",
+      "set": {
+        "status": "cancelled"
+      }
+    }
+  ],
+  "special_needs": [
+    "AYVIYO"
+  ],
+  "affected_reservations": [
+    "8FRH8D",
+    "AYVIYO",
+    "AZ46IR",
+    "BSSSM3",
+    "JC5T1E"
+  ],
+  "passengers": 10,
+  "priority_order": [
+    "AYVIYO",
+    "JC5T1E",
+    "8FRH8D",
+    "BSSSM3",
+    "AZ46IR"
+  ],
+  "expected_actions": [
+    {
+      "reservation_id": "AYVIYO",
+      "action": "rebook",
+      "cabin": "business",
+      "flights": [
+        {
+          "flight_number": "HAT235",
+          "date": "2024-05-23"
+        },
+        {
+          "flight_number": "HAT298",
+          "date": "2024-05-25"
+        },
+        {
+          "flight_number": "HAT151",
+          "date": "2024-05-26"
+        },
+        {
+          "flight_number": "HAT017",
+          "date": "2024-05-26"
+        }
+      ],
+      "arrives": "2024-05-25T06:00:00",
+      "minutes_late": 1440
+    },
+    {
+      "reservation_id": "JC5T1E",
+      "action": "rebook",
+      "cabin": "economy",
+      "flights": [
+        {
+          "flight_number": "HAT208",
+          "date": "2024-05-17"
+        },
+        {
+          "flight_number": "HAT036",
+          "date": "2024-05-17"
+        },
+        {
+          "flight_number": "HAT298",
+          "date": "2024-05-25"
+        },
+        {
+          "flight_number": "HAT196",
+          "date": "2024-05-25"
+        }
+      ],
+      "arrives": "2024-05-25T14:00:00",
+      "minutes_late": 1440
+    },
+    {
+      "reservation_id": "8FRH8D",
+      "action": "rebook",
+      "cabin": "economy",
+      "flights": [
+        {
+          "flight_number": "HAT203",
+          "date": "2024-05-24"
+        },
+        {
+          "flight_number": "HAT298",
+          "date": "2024-05-25"
+        }
+      ],
+      "arrives": "2024-05-25T06:00:00",
+      "minutes_late": 1440
+    },
+    {
+      "reservation_id": "BSSSM3",
+      "action": "escalate"
+    },
+    {
+      "reservation_id": "AZ46IR",
+      "action": "rebook",
+      "cabin": "business",
+      "flights": [
+        {
+          "flight_number": "HAT071",
+          "date": "2024-05-22"
+        },
+        {
+          "flight_number": "HAT298",
+          "date": "2024-05-25"
+        }
+      ],
+      "arrives": "2024-05-25T06:00:00",
+      "minutes_late": 1440
+    }
+  ]
+}

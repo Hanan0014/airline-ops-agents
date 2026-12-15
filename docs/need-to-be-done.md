@@ -310,3 +310,18 @@ the simulated customer may accept a change its task does not expect, or the talk
 | A. Run the guarded train split with `OFFER_RESCHEDULE` on and off, then choose (recommended) | shows the cost; two runs |
 | B. Off for benchmark runs, on for live use | safest score; the benchmark then tests a slightly different agent, which the results must say |
 | C. On everywhere | one agent; any score loss is accepted |
+
+---
+
+## 11. Real delay statistics for the disruption scenarios (T-301)
+
+**Status:** ⏸ 2026-12-15 — `transtats.bts.gov` closed every connection from this machine.
+
+**What is missing:** the US on-time data for May 2024, to choose realistic delay lengths. The
+scenarios use 90 to 360 minutes, our own choice (`evals/scenarios/schema.md`).
+
+**Options:**
+- **A (recommended).** Leave it. The expected outcomes follow from the rules, not from how common a
+  delay is.
+- **B.** Download the file in a browser from `transtats.bts.gov` (On-Time Performance, May 2024) into
+  `data/`, then set `DELAYS` in `src/airline_agents/evals/scenarios.py` from it.

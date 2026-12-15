@@ -1,0 +1,65 @@
+{
+  "id": "dis-06",
+  "type": "missed_connection",
+  "situation": "missed",
+  "event": {
+    "type": "FLIGHT_DELAYED",
+    "flight_number": "HAT057",
+    "date": "2024-05-17",
+    "delay_minutes": 360
+  },
+  "db_patch": [
+    {
+      "flight_number": "HAT057",
+      "date": "2024-05-17",
+      "set": {
+        "status": "delayed",
+        "estimated_departure_time_est": "2024-05-17T13:00:00",
+        "estimated_arrival_time_est": "2024-05-17T15:30:00"
+      }
+    }
+  ],
+  "special_needs": [
+    "7B8CH5"
+  ],
+  "affected_reservations": [
+    "01WQQ7",
+    "7B8CH5"
+  ],
+  "passengers": 4,
+  "priority_order": [
+    "7B8CH5",
+    "01WQQ7"
+  ],
+  "expected_actions": [
+    {
+      "reservation_id": "7B8CH5",
+      "action": "notify"
+    },
+    {
+      "reservation_id": "01WQQ7",
+      "action": "rebook",
+      "cabin": "basic_economy",
+      "flights": [
+        {
+          "flight_number": "HAT057",
+          "date": "2024-05-17"
+        },
+        {
+          "flight_number": "HAT285",
+          "date": "2024-05-18"
+        },
+        {
+          "flight_number": "HAT057",
+          "date": "2024-05-28"
+        },
+        {
+          "flight_number": "HAT233",
+          "date": "2024-05-28"
+        }
+      ],
+      "arrives": "2024-05-18T07:30:00",
+      "minutes_late": 840
+    }
+  ]
+}

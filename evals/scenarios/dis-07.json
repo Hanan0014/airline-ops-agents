@@ -1,0 +1,71 @@
+{
+  "id": "dis-07",
+  "type": "missed_connection",
+  "situation": "missed",
+  "event": {
+    "type": "FLIGHT_DELAYED",
+    "flight_number": "HAT002",
+    "date": "2024-05-21",
+    "delay_minutes": 360
+  },
+  "db_patch": [
+    {
+      "flight_number": "HAT002",
+      "date": "2024-05-21",
+      "set": {
+        "status": "delayed",
+        "estimated_departure_time_est": "2024-05-22T03:00:00",
+        "estimated_arrival_time_est": "2024-05-22T07:30:00"
+      }
+    }
+  ],
+  "special_needs": [
+    "SJZTCZ"
+  ],
+  "affected_reservations": [
+    "SJZTCZ",
+    "T1UBHM",
+    "W4QNKQ"
+  ],
+  "passengers": 7,
+  "priority_order": [
+    "SJZTCZ",
+    "W4QNKQ",
+    "T1UBHM"
+  ],
+  "expected_actions": [
+    {
+      "reservation_id": "SJZTCZ",
+      "action": "notify"
+    },
+    {
+      "reservation_id": "W4QNKQ",
+      "action": "notify"
+    },
+    {
+      "reservation_id": "T1UBHM",
+      "action": "rebook",
+      "cabin": "basic_economy",
+      "flights": [
+        {
+          "flight_number": "HAT097",
+          "date": "2024-05-20"
+        },
+        {
+          "flight_number": "HAT256",
+          "date": "2024-05-20"
+        },
+        {
+          "flight_number": "HAT002",
+          "date": "2024-05-21"
+        },
+        {
+          "flight_number": "HAT106",
+          "date": "2024-05-23"
+        }
+      ],
+      "arrives": "2024-05-23T08:00:00",
+      "minutes_late": 1440
+    }
+  ]
+}

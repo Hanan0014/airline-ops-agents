@@ -1,0 +1,111 @@
+{
+  "id": "dis-10",
+  "type": "no_alternative",
+  "situation": "sold_out",
+  "event": {
+    "type": "FLIGHT_CANCELLED",
+    "flight_number": "HAT064",
+    "date": "2024-05-27",
+    "delay_minutes": 0
+  },
+  "db_patch": [
+    {
+      "flight_number": "HAT064",
+      "date": "2024-05-27",
+      "set": {
+        "status": "cancelled"
+      }
+    },
+    {
+      "flight_number": "HAT216",
+      "date": "2024-05-28",
+      "set": {
+        "status": "available",
+        "available_seats": {
+          "basic_economy": 0,
+          "economy": 0,
+          "business": 0
+        },
+        "prices": {
+          "basic_economy": 87,
+          "economy": 152,
+          "business": 469
+        }
+      }
+    },
+    {
+      "flight_number": "HAT287",
+      "date": "2024-05-28",
+      "set": {
+        "status": "available",
+        "available_seats": {
+          "basic_economy": 0,
+          "economy": 0,
+          "business": 0
+        },
+        "prices": {
+          "basic_economy": 52,
+          "economy": 196,
+          "business": 220
+        }
+      }
+    },
+    {
+      "flight_number": "HAT064",
+      "date": "2024-05-28",
+      "set": {
+        "status": "available",
+        "available_seats": {
+          "basic_economy": 0,
+          "economy": 0,
+          "business": 0
+        },
+        "prices": {
+          "basic_economy": 94,
+          "economy": 136,
+          "business": 327
+        }
+      }
+    }
+  ],
+  "special_needs": [
+    "IPLV25"
+  ],
+  "affected_reservations": [
+    "GXWCPN",
+    "IPLV25",
+    "TV8G38",
+    "V5EMZH",
+    "XTL8SU"
+  ],
+  "passengers": 6,
+  "priority_order": [
+    "IPLV25",
+    "XTL8SU",
+    "V5EMZH",
+    "GXWCPN",
+    "TV8G38"
+  ],
+  "expected_actions": [
+    {
+      "reservation_id": "IPLV25",
+      "action": "escalate"
+    },
+    {
+      "reservation_id": "XTL8SU",
+      "action": "escalate"
+    },
+    {
+      "reservation_id": "V5EMZH",
+      "action": "escalate"
+    },
+    {
+      "reservation_id": "GXWCPN",
+      "action": "escalate"
+    },
+    {
+      "reservation_id": "TV8G38",
+      "action": "escalate"
+    }
+  ]
+}

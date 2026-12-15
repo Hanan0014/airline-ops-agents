@@ -1,0 +1,149 @@
+{
+  "id": "dis-03",
+  "type": "cancelled_flight",
+  "situation": "contested",
+  "event": {
+    "type": "FLIGHT_CANCELLED",
+    "flight_number": "HAT275",
+    "date": "2024-05-20",
+    "delay_minutes": 0
+  },
+  "db_patch": [
+    {
+      "flight_number": "HAT275",
+      "date": "2024-05-20",
+      "set": {
+        "status": "cancelled"
+      }
+    }
+  ],
+  "special_needs": [
+    "ZFN4VE"
+  ],
+  "affected_reservations": [
+    "5T6UI2",
+    "9H96IW",
+    "I2URCD",
+    "NV8EJ3",
+    "ZFN4VE"
+  ],
+  "passengers": 12,
+  "priority_order": [
+    "ZFN4VE",
+    "9H96IW",
+    "5T6UI2",
+    "I2URCD",
+    "NV8EJ3"
+  ],
+  "expected_actions": [
+    {
+      "reservation_id": "ZFN4VE",
+      "action": "rebook",
+      "cabin": "basic_economy",
+      "flights": [
+        {
+          "flight_number": "HAT097",
+          "date": "2024-05-20"
+        },
+        {
+          "flight_number": "HAT027",
+          "date": "2024-05-20"
+        },
+        {
+          "flight_number": "HAT284",
+          "date": "2024-05-29"
+        },
+        {
+          "flight_number": "HAT106",
+          "date": "2024-05-29"
+        }
+      ],
+      "arrives": "2024-05-20T14:00:00",
+      "minutes_late": 240
+    },
+    {
+      "reservation_id": "9H96IW",
+      "action": "rebook",
+      "cabin": "basic_economy",
+      "flights": [
+        {
+          "flight_number": "HAT097",
+          "date": "2024-05-20"
+        },
+        {
+          "flight_number": "HAT159",
+          "date": "2024-05-20"
+        }
+      ],
+      "arrives": "2024-05-20T16:00:00",
+      "minutes_late": -180
+    },
+    {
+      "reservation_id": "5T6UI2",
+      "action": "rebook",
+      "cabin": "basic_economy",
+      "flights": [
+        {
+          "flight_number": "HAT276",
+          "date": "2024-05-16"
+        },
+        {
+          "flight_number": "HAT088",
+          "date": "2024-05-17"
+        },
+        {
+          "flight_number": "HAT097",
+          "date": "2024-05-20"
+        },
+        {
+          "flight_number": "HAT251",
+          "date": "2024-05-20"
+        }
+      ],
+      "arrives": "2024-05-20T15:00:00",
+      "minutes_late": 300
+    },
+    {
+      "reservation_id": "I2URCD",
+      "action": "rebook",
+      "cabin": "economy",
+      "flights": [
+        {
+          "flight_number": "HAT097",
+          "date": "2024-05-20"
+        },
+        {
+          "flight_number": "HAT251",
+          "date": "2024-05-20"
+        }
+      ],
+      "arrives": "2024-05-20T15:00:00",
+      "minutes_late": -660
+    },
+    {
+      "reservation_id": "NV8EJ3",
+      "action": "rebook",
+      "cabin": "basic_economy",
+      "flights": [
+        {
+          "flight_number": "HAT114",
+          "date": "2024-05-18"
+        },
+        {
+          "flight_number": "HAT265",
+          "date": "2024-05-19"
+        },
+        {
+          "flight_number": "HAT191",
+          "date": "2024-05-20"
+        },
+        {
+          "flight_number": "HAT087",
+          "date": "2024-05-20"
+        }
+      ],
+      "arrives": "2024-05-20T18:30:00",
+      "minutes_late": 120
+    }
+  ]
+}

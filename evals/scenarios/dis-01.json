@@ -1,0 +1,137 @@
+{
+  "id": "dis-01",
+  "type": "cancelled_flight",
+  "situation": "contested",
+  "event": {
+    "type": "FLIGHT_CANCELLED",
+    "flight_number": "HAT214",
+    "date": "2024-05-21",
+    "delay_minutes": 0
+  },
+  "db_patch": [
+    {
+      "flight_number": "HAT214",
+      "date": "2024-05-21",
+      "set": {
+        "status": "cancelled"
+      }
+    }
+  ],
+  "special_needs": [
+    "42J4Y4"
+  ],
+  "affected_reservations": [
+    "42J4Y4",
+    "88COJP",
+    "AAVMM8",
+    "LCHLWZ",
+    "MP6Z4O"
+  ],
+  "passengers": 10,
+  "priority_order": [
+    "42J4Y4",
+    "AAVMM8",
+    "MP6Z4O",
+    "LCHLWZ",
+    "88COJP"
+  ],
+  "expected_actions": [
+    {
+      "reservation_id": "42J4Y4",
+      "action": "rebook",
+      "cabin": "basic_economy",
+      "flights": [
+        {
+          "flight_number": "HAT275",
+          "date": "2024-05-19"
+        },
+        {
+          "flight_number": "HAT181",
+          "date": "2024-05-19"
+        },
+        {
+          "flight_number": "HAT298",
+          "date": "2024-05-22"
+        },
+        {
+          "flight_number": "HAT127",
+          "date": "2024-05-22"
+        }
+      ],
+      "arrives": "2024-05-23T00:00:00",
+      "minutes_late": 960
+    },
+    {
+      "reservation_id": "AAVMM8",
+      "action": "rebook",
+      "cabin": "business",
+      "flights": [
+        {
+          "flight_number": "HAT214",
+          "date": "2024-05-22"
+        },
+        {
+          "flight_number": "HAT106",
+          "date": "2024-05-23"
+        }
+      ],
+      "arrives": "2024-05-23T08:00:00",
+      "minutes_late": 1440
+    },
+    {
+      "reservation_id": "MP6Z4O",
+      "action": "rebook",
+      "cabin": "economy",
+      "flights": [
+        {
+          "flight_number": "HAT299",
+          "date": "2024-05-22"
+        },
+        {
+          "flight_number": "HAT047",
+          "date": "2024-05-22"
+        }
+      ],
+      "arrives": "2024-05-22T15:30:00",
+      "minutes_late": -630
+    },
+    {
+      "reservation_id": "LCHLWZ",
+      "action": "rebook",
+      "cabin": "economy",
+      "flights": [
+        {
+          "flight_number": "HAT182",
+          "date": "2024-05-21"
+        },
+        {
+          "flight_number": "HAT299",
+          "date": "2024-05-22"
+        },
+        {
+          "flight_number": "HAT244",
+          "date": "2024-05-22"
+        }
+      ],
+      "arrives": "2024-05-22T11:00:00",
+      "minutes_late": 510
+    },
+    {
+      "reservation_id": "88COJP",
+      "action": "rebook",
+      "cabin": "economy",
+      "flights": [
+        {
+          "flight_number": "HAT145",
+          "date": "2024-05-21"
+        },
+        {
+          "flight_number": "HAT161",
+          "date": "2024-05-22"
+        }
+      ],
+      "arrives": "2024-05-22T15:30:00",
+      "minutes_late": 780
+    }
+  ]
+}

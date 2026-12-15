@@ -1,0 +1,235 @@
+{
+  "id": "dis-12",
+  "type": "no_alternative",
+  "situation": "sold_out",
+  "event": {
+    "type": "FLIGHT_CANCELLED",
+    "flight_number": "HAT214",
+    "date": "2024-05-22",
+    "delay_minutes": 0
+  },
+  "db_patch": [
+    {
+      "flight_number": "HAT214",
+      "date": "2024-05-22",
+      "set": {
+        "status": "cancelled"
+      }
+    },
+    {
+      "flight_number": "HAT298",
+      "date": "2024-05-23",
+      "set": {
+        "status": "available",
+        "available_seats": {
+          "basic_economy": 0,
+          "economy": 0,
+          "business": 0
+        },
+        "prices": {
+          "basic_economy": 61,
+          "economy": 114,
+          "business": 363
+        }
+      }
+    },
+    {
+      "flight_number": "HAT127",
+      "date": "2024-05-23",
+      "set": {
+        "status": "available",
+        "available_seats": {
+          "basic_economy": 0,
+          "economy": 0,
+          "business": 0
+        },
+        "prices": {
+          "basic_economy": 69,
+          "economy": 193,
+          "business": 384
+        }
+      }
+    },
+    {
+      "flight_number": "HAT153",
+      "date": "2024-05-23",
+      "set": {
+        "status": "available",
+        "available_seats": {
+          "basic_economy": 0,
+          "economy": 0,
+          "business": 0
+        },
+        "prices": {
+          "basic_economy": 87,
+          "economy": 183,
+          "business": 323
+        }
+      }
+    },
+    {
+      "flight_number": "HAT066",
+      "date": "2024-05-23",
+      "set": {
+        "status": "available",
+        "available_seats": {
+          "basic_economy": 0,
+          "economy": 0,
+          "business": 0
+        },
+        "prices": {
+          "basic_economy": 52,
+          "economy": 165,
+          "business": 478
+        }
+      }
+    },
+    {
+      "flight_number": "HAT214",
+      "date": "2024-05-23",
+      "set": {
+        "status": "available",
+        "available_seats": {
+          "basic_economy": 0,
+          "economy": 0,
+          "business": 0
+        },
+        "prices": {
+          "basic_economy": 73,
+          "economy": 140,
+          "business": 364
+        }
+      }
+    },
+    {
+      "flight_number": "HAT106",
+      "date": "2024-05-24",
+      "set": {
+        "status": "available",
+        "available_seats": {
+          "basic_economy": 0,
+          "economy": 0,
+          "business": 0
+        },
+        "prices": {
+          "basic_economy": 79,
+          "economy": 181,
+          "business": 443
+        }
+      }
+    },
+    {
+      "flight_number": "HAT048",
+      "date": "2024-05-23",
+      "set": {
+        "status": "available",
+        "available_seats": {
+          "basic_economy": 0,
+          "economy": 0,
+          "business": 0
+        },
+        "prices": {
+          "basic_economy": 78,
+          "economy": 135,
+          "business": 423
+        }
+      }
+    },
+    {
+      "flight_number": "HAT051",
+      "date": "2024-05-24",
+      "set": {
+        "status": "available",
+        "available_seats": {
+          "basic_economy": 0,
+          "economy": 0,
+          "business": 0
+        },
+        "prices": {
+          "basic_economy": 55,
+          "economy": 185,
+          "business": 315
+        }
+      }
+    },
+    {
+      "flight_number": "HAT161",
+      "date": "2024-05-23",
+      "set": {
+        "status": "available",
+        "available_seats": {
+          "basic_economy": 0,
+          "economy": 0,
+          "business": 0
+        },
+        "prices": {
+          "basic_economy": 53,
+          "economy": 163,
+          "business": 222
+        }
+      }
+    },
+    {
+      "flight_number": "HAT073",
+      "date": "2024-05-24",
+      "set": {
+        "status": "available",
+        "available_seats": {
+          "basic_economy": 0,
+          "economy": 0,
+          "business": 0
+        },
+        "prices": {
+          "basic_economy": 59,
+          "economy": 109,
+          "business": 447
+        }
+      }
+    },
+    {
+      "flight_number": "HAT226",
+      "date": "2024-05-24",
+      "set": {
+        "status": "available",
+        "available_seats": {
+          "basic_economy": 0,
+          "economy": 0,
+          "business": 0
+        },
+        "prices": {
+          "basic_economy": 78,
+          "economy": 145,
+          "business": 475
+        }
+      }
+    }
+  ],
+  "special_needs": [
+    "P824NH"
+  ],
+  "affected_reservations": [
+    "1ZL7ND",
+    "46BBSE",
+    "P824NH"
+  ],
+  "passengers": 3,
+  "priority_order": [
+    "P824NH",
+    "1ZL7ND",
+    "46BBSE"
+  ],
+  "expected_actions": [
+    {
+      "reservation_id": "P824NH",
+      "action": "escalate"
+    },
+    {
+      "reservation_id": "1ZL7ND",
+      "action": "escalate"
+    },
+    {
+      "reservation_id": "46BBSE",
+      "action": "escalate"
+    }
+  ]
+}

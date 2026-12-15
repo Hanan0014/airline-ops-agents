@@ -1,0 +1,42 @@
+{
+  "id": "dis-09",
+  "type": "no_alternative",
+  "situation": "no_way",
+  "event": {
+    "type": "FLIGHT_CANCELLED",
+    "flight_number": "HAT181",
+    "date": "2024-05-20",
+    "delay_minutes": 0
+  },
+  "db_patch": [
+    {
+      "flight_number": "HAT181",
+      "date": "2024-05-20",
+      "set": {
+        "status": "cancelled"
+      }
+    }
+  ],
+  "special_needs": [
+    "UGHGGR"
+  ],
+  "affected_reservations": [
+    "N9V9VX",
+    "UGHGGR"
+  ],
+  "passengers": 2,
+  "priority_order": [
+    "UGHGGR",
+    "N9V9VX"
+  ],
+  "expected_actions": [
+    {
+      "reservation_id": "UGHGGR",
+      "action": "escalate"
+    },
+    {
+      "reservation_id": "N9V9VX",
+      "action": "escalate"
+    }
+  ]
+}

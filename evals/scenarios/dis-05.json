@@ -1,0 +1,57 @@
+{
+  "id": "dis-05",
+  "type": "missed_connection",
+  "situation": "missed",
+  "event": {
+    "type": "FLIGHT_DELAYED",
+    "flight_number": "HAT279",
+    "date": "2024-05-26",
+    "delay_minutes": 180
+  },
+  "db_patch": [
+    {
+      "flight_number": "HAT279",
+      "date": "2024-05-26",
+      "set": {
+        "status": "delayed",
+        "estimated_departure_time_est": "2024-05-26T14:00:00",
+        "estimated_arrival_time_est": "2024-05-26T17:30:00"
+      }
+    }
+  ],
+  "special_needs": [
+    "0MR5MT"
+  ],
+  "affected_reservations": [
+    "0MR5MT",
+    "L2TMRS"
+  ],
+  "passengers": 3,
+  "priority_order": [
+    "L2TMRS",
+    "0MR5MT"
+  ],
+  "expected_actions": [
+    {
+      "reservation_id": "L2TMRS",
+      "action": "rebook",
+      "cabin": "economy",
+      "flights": [
+        {
+          "flight_number": "HAT279",
+          "date": "2024-05-26"
+        },
+        {
+          "flight_number": "HAT149",
+          "date": "2024-05-27"
+        }
+      ],
+      "arrives": "2024-05-27T11:00:00",
+      "minutes_late": 1020
+    },
+    {
+      "reservation_id": "0MR5MT",
+      "action": "notify"
+    }
+  ]
+}
