@@ -41,6 +41,12 @@ def test_split_is_inferred_from_the_task_ids():
     assert infer_split(["0", "2"], SPLITS) == "mixed"
 
 
+def test_our_own_complaint_tasks_are_named_as_such():
+    splits = {**SPLITS, "complaints": ["complaint-01", "complaint-02"]}
+    assert infer_split(["complaint-02"], splits) == "complaints"
+    assert infer_split(["complaint-02", "0"], splits) == "mixed"
+
+
 def test_meta_comes_from_tau2_results():
     meta = meta_from_results("baseline", RESULTS, SPLITS, results_path="data/x/results.json")
     assert meta == RunMeta(

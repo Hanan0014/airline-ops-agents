@@ -13,7 +13,7 @@ from airline_agents.evals.metrics import Summary
 @dataclass(frozen=True)
 class RunMeta:
     run: str
-    split: str  # train / test / mixed — inferred from the task ids, never trusted from a flag
+    split: str  # train / test / complaints / mixed — inferred from the task ids, never trusted from a flag
     agent: str
     agent_model: str
     user_model: str
@@ -27,7 +27,7 @@ class RunMeta:
 
 def infer_split(task_ids: Sequence[str], splits: Mapping[str, Sequence[str]]) -> str:
     ids = set(task_ids)
-    for name in ("train", "test"):
+    for name in ("train", "test", "complaints"):
         if ids <= set(splits.get(name, ())):
             return name
     return "mixed"

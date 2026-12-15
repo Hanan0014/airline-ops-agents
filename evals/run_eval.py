@@ -25,6 +25,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import run_tau2
 
+from airline_agents.evals.complaint_tasks import family_labels, load_specs
 from airline_agents.evals.escalation import (
     escalation_metrics,
     hitl_metrics,
@@ -63,6 +64,8 @@ def main(
     parser.add_argument("--out", required=True, help="run name: τ² --save-to and report name")
     parser.add_argument("--agent", default="airline_ops_baseline")
     parser.add_argument("--split", choices=["train", "test", "all"], default="train")
+    parser.add_argument("--task-set", choices=["tau2", "complaints"], default="tau2")
+    parser.add_argument("--dry-run", action="store_true", help="print the command, run nothing")
     parser.add_argument("--trials", type=int, default=1, help="trials per task (k)")
     parser.add_argument("--num-tasks", type=int, help="first N tasks of the split")
     parser.add_argument("--task-ids", nargs="+", help="explicit task ids")
@@ -86,6 +89,7 @@ def main(
             os.environ["USER_SIM_MODEL"] = args.user_model
         tau2_args = [
             "--split", args.split,
+            "--task-set", args.task_set,
             "--agent", args.agent,
             "--num-trials", str(args.trials),
             "--save-to", args.out,
@@ -97,6 +101,8 @@ def main(
             tau2_args += ["--num-tasks", str(args.num_tasks)]
         if args.task_ids:
             tau2_args += ["--task-ids", *args.task_ids]
+        if args.dry_run:
+            return run_tau2.main([*tau2_args, "--dry-run"])
         code = run_tau2.main(tau2_args)
 
     results_path = (sim_dir or _tau2_sim_dir()) / args.out / "results.json"
@@ -105,6 +111,7 @@ def main(
         return 1
     results = json.loads(results_path.read_text())
     splits = {name: run_tau2.load_split(name) for name in ("train", "test")}
+    splits["complaints"] = [s["id"] for s in load_specs()]
     summary = summarize(trials_from_results(results))
     meta = meta_from_results(args.out, results, splits, results_path=_display(results_path))
 
@@ -112,7 +119,7 @@ def main(
     violations_md, violations_json = _violations(results)
     card = scorecard(
         results,
-        {**tau2_labels(results), **load_labels()},
+        {**tau2_labels(results), **load_labels(), **family_labels()},
         load_user_sim_errors(USER_SIM_ERRORS_DIR / f"{args.out}.jsonl"),
         audit=load_simulator_audit(USER_SIM_ERRORS_DIR / f"{args.out}.jsonl"),
     )

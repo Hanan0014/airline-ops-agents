@@ -26,6 +26,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from airline_agents.config import Role, get_model_config
+from airline_agents.evals.complaint_tasks import TASK_SET, register_complaint_tasks
 from airline_agents.hitl.scripted_reviewer import ESCALATION_LOG_ENV, REVIEWER_ENV
 
 SPLIT_NAMES = {"train": "train", "test": "test", "all": "base"}
@@ -59,13 +60,25 @@ def main(argv: list[str] | None = None) -> int:
         help="approvals in airline_ops_guarded runs: auto (approve all, default) · scripted\n"
         "(decide from the task's ground truth, log to evals/reports/escalations/<save-to>.jsonl)",
     )
+    parser.add_argument(
+        "--task-set",
+        choices=["tau2", "complaints"],
+        default="tau2",
+        help="tau2 (the benchmark, default) · complaints (our own tasks, evals/complaints)",
+    )
     args, passthrough = parser.parse_known_args(argv)
 
     if "--task-split-name" in passthrough:
         print("Use --split train|test|all instead of --task-split-name.")
         return 2
+    complaints = args.task_set == "complaints"
+    if complaints and args.split != "train":
+        print("The complaint tasks have no test split; leave --split out.")
+        return 2
     task_ids = _task_ids_arg(passthrough)
-    if task_ids:
+    if complaints:
+        passthrough = ["--task-set-name", TASK_SET, *passthrough]
+    elif task_ids:
         leaked = sorted(set(task_ids) & set(load_split("test")), key=int)
         if leaked and args.split == "train":
             print(f"Task ids {leaked} are TEST tasks. Re-run with --split test (final runs only).")
@@ -90,7 +103,7 @@ def main(argv: list[str] | None = None) -> int:
 
     print(f"agent: {agent.model} ({'local' if agent.local else 'cloud'})")
     print(f"user:  {user.model} ({'local' if user.local else 'cloud'})")
-    print(f"split: {args.split}")
+    print("tasks: our own complaint tasks" if complaints else f"split: {args.split}")
     escalation_log = ""
     if args.reviewer == "scripted":
         escalation_log = str(ESCALATIONS_DIR / f"{_flag_value(cmd, '--save-to') or 'run'}.jsonl")
@@ -131,6 +144,7 @@ def run_tau2_in_process(cmd: list[str]) -> int:
     from airline_agents.runtime.tau2_agent import RUN_NAME_ENV, RUN_SEED_ENV, register
 
     register()
+    register_complaint_tasks()
     # Our agents tag traces with the run name (Langfuse session) and recover the trial number
     # from τ²'s per-trial seed, which τ² derives from the run seed.
     os.environ[RUN_NAME_ENV] = _flag_value(cmd, "--save-to") or ""
