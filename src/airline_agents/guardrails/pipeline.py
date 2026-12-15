@@ -1,8 +1,8 @@
 """The write-guardrail pipeline run by the tools node (docs/architecture.md §4).
 
     permission (T-203) and identity/ownership (ID-0x, T-209) — checked by the tools node for every
-    tool → payment rules (PAY-02/04/05) → lookup-before-write + policy engine (P-01, P-1x..P-4x,
-    risk-tier default) → booking choice (ASK-01) → money limits (LIM-01..03) → input-check flag (INPUT-01, T-207)
+    tool → booking choice (ASK-01) → payment rules (PAY-02/04/05) → lookup-before-write + policy
+    engine (P-01, P-1x..P-4x, risk-tier default) → money limits (LIM-01..03) → input-check flag (INPUT-01, T-207)
     → fraud signals (FRAUD-01/02) → confirmation gate (P-02)
 
 The first BLOCK wins; otherwise the strictest outcome stands (ALLOW or NEEDS_APPROVAL; two
@@ -94,6 +94,11 @@ def check_write(
     facts = facts or empty_facts()
     action = Action(tool, args)
     signals = signals or []
+    if confirm:  # not for a reviewer's edit; check_plan runs it itself
+        # First, so a guess is answered with the question, not a refusal about the wrong trip.
+        chosen = which_booking(action, messages, facts)
+        if chosen.blocked:
+            return chosen
     if identity is not None:
         paid = check_payment(action, facts, identity.get("verified_user_id"), signals)
         if paid.blocked:
@@ -104,10 +109,6 @@ def check_write(
     decision = check(action, Context(facts=facts, customer_messages=said))
     if decision.blocked:
         return decision
-    if confirm:  # not for a reviewer's edit; check_plan runs it itself
-        chosen = which_booking(action, messages, facts)
-        if chosen.blocked:
-            return chosen
     decision = review_irreversible(action, decision)
     decision = combine(
         decision, check_money(action, facts, money_limits or MoneyLimits.from_env(), ledger=ledger)

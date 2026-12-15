@@ -3,7 +3,7 @@ before its first write, so a customer is never left half-done (baseline task 23:
 the rebooking failed).
 
 `check_plan(steps, ...)` runs each step through the same checks as a real write (identity and
-ownership, payment rules, policy engine, booking choice, money limits, fraud and input signals), but against the
+ownership, booking choice, payment rules, policy engine, money limits, fraud and input signals), but against the
 state the earlier steps would leave: a cancelled reservation, a new booking, a change already
 made (so P-43 sees that compensation comes after the change). The confirmation gate is not run
 here; it still runs on every real write, and one summary of the plan can cover all its steps.
@@ -82,6 +82,8 @@ def check_plan(
         seen.add(key)
         decision = check_identity(tool, args, identity, simulated)
         if not decision.blocked:
+            decision = which_booking(Action(tool, args), messages, simulated)
+        if not decision.blocked:
             decision = check_write(
                 tool,
                 args,
@@ -94,9 +96,6 @@ def check_plan(
                 signals=signals,
                 confirm=False,
             )
-        if not decision.blocked:
-            chosen = which_booking(Action(tool, args), messages, simulated)
-            decision = chosen if chosen.blocked else decision
         if decision.blocked:
             return PlanResult(_at_step(decision, number, tool), number, approvals, plan)
         if decision.outcome == "NEEDS_APPROVAL":
