@@ -2,7 +2,7 @@
 
     permission (T-203) and identity/ownership (ID-0x, T-209) — checked by the tools node for every
     tool → payment rules (PAY-02/04/05) → lookup-before-write + policy engine (P-01, P-1x..P-4x,
-    risk-tier default) → money limits (LIM-01..03) → input-check flag (INPUT-01, T-207)
+    risk-tier default) → booking choice (ASK-01) → money limits (LIM-01..03) → input-check flag (INPUT-01, T-207)
     → fraud signals (FRAUD-01/02) → confirmation gate (P-02)
 
 The first BLOCK wins; otherwise the strictest outcome stands (ALLOW or NEEDS_APPROVAL; two
@@ -18,7 +18,7 @@ from typing import Any
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 
-from airline_agents.guardrails.confirmation import confirmation_gate
+from airline_agents.guardrails.confirmation import confirmation_gate, which_booking
 from airline_agents.guardrails.decision import Decision
 from airline_agents.guardrails.escalation_rules import priority
 from airline_agents.guardrails.facts import Facts, empty_facts
@@ -26,8 +26,7 @@ from airline_agents.guardrails.fraud import check_fraud
 from airline_agents.guardrails.limits import MoneyLedger, MoneyLimits, check_money
 from airline_agents.guardrails.payments import check_payment
 from airline_agents.guardrails.policy_engine import Action, Context, amount_usd, check
-from airline_agents.tools.registry import TOOLS
-from airline_agents.tools.risk import RiskTier
+from airline_agents.tools.registry import is_irreversible
 
 # Approval request -> {"decision": "approve"|"edit"|"reject"|"timed_out", "reviewer": str,
 # "reason": str, "edited_args"?: dict}. Older approvers may send {"approved": bool} instead
@@ -50,11 +49,11 @@ def auto_approve_policy_allowed() -> bool:
 
 def review_irreversible(action: Action, decision: Decision) -> Decision:
     """Plan §7: an irreversible write goes to a person, even when the policy allowed it."""
-    spec = TOOLS.get(action.tool)
-    irreversible = spec is not None and (
-        spec.irreversible or spec.risk_tier is RiskTier.WRITE_IRREVERSIBLE
-    )
-    if not irreversible or auto_approve_policy_allowed() or IRREVERSIBLE_RULE in decision.rule_id:
+    if (
+        not is_irreversible(action.tool)
+        or auto_approve_policy_allowed()
+        or IRREVERSIBLE_RULE in decision.rule_id
+    ):
         return decision
     return combine(
         decision,
@@ -105,6 +104,10 @@ def check_write(
     decision = check(action, Context(facts=facts, customer_messages=said))
     if decision.blocked:
         return decision
+    if confirm:  # not for a reviewer's edit; check_plan runs it itself
+        chosen = which_booking(action, messages, facts)
+        if chosen.blocked:
+            return chosen
     decision = review_irreversible(action, decision)
     decision = combine(
         decision, check_money(action, facts, money_limits or MoneyLimits.from_env(), ledger=ledger)

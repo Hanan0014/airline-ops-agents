@@ -1,4 +1,4 @@
-"""Confirmation gate (P-02), in code rather than the prompt.
+"""Confirmation gate (P-02) and booking choice (ASK-01), in code rather than the prompt.
 
 A write runs only if
 1. the customer's latest message is an explicit yes, and
@@ -7,6 +7,11 @@ A write runs only if
    payment method when one is used.
 
 Lookups between the "yes" and the write are fine; one summary can cover several actions.
+
+A "yes" does not show that the customer chose the booking: "cancel my flight" with three open
+bookings, the agent picks one, the customer says yes. `which_booking` (ASK-01) stops an
+irreversible write on a booking while the customer has two or more open ones, unless they named
+it by id or answered a message that listed it next to another open booking.
 """
 
 from __future__ import annotations
@@ -18,8 +23,10 @@ from typing import Any
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 
 from airline_agents.guardrails.decision import ALLOW, Decision, block
+from airline_agents.guardrails.eligibility import flown
 from airline_agents.guardrails.facts import Facts
 from airline_agents.guardrails.policy_engine import Action, Context, amount_usd
+from airline_agents.tools.registry import is_irreversible
 
 _NO = re.compile(r"^\W*(no|nope|not|don'?t|do not|wait|hold on|stop|cancel that)\b", re.IGNORECASE)
 _YES = re.compile(
@@ -64,6 +71,65 @@ def confirmation_gate(action: Action, messages: Sequence[BaseMessage], facts: Fa
     if not is_explicit_yes(answer):
         missing.append("the customer's explicit yes")
     return _ask(action, missing) if missing else ALLOW
+
+
+def which_booking(action: Action, messages: Sequence[BaseMessage], facts: Facts) -> Decision:
+    rid = action.args.get("reservation_id")
+    if not rid or not is_irreversible(action.tool):
+        return ALLOW
+    open_ids = _open_bookings(rid, facts)
+    if len(open_ids) < 2:
+        return ALLOW
+    listed = False
+    for message in messages:
+        if isinstance(message, HumanMessage):
+            if listed or _names(_text(message), rid):
+                return ALLOW
+        elif isinstance(message, AIMessage) and not message.tool_calls:
+            text = _text(message)
+            listed = listed or (
+                _names(text, rid) and any(_names(text, o) for o in open_ids if o != rid)
+            )
+    return block(
+        "ASK-01",
+        f"The customer has {len(open_ids)} open bookings ({', '.join(open_ids)}) and has not said "
+        f"that {rid} is the one. List them with their route and date, ask which one they mean, "
+        f"and wait for the answer before calling {action.tool}.",
+    )
+
+
+def _open_bookings(rid: str, facts: Facts) -> list[str]:
+    """The bookings on the profile that holds `rid`, less those known to be cancelled or flown.
+    One not looked up yet may be open. One cancelled in this conversation still counts: finishing
+    the booking the customer asked about does not make the other one their choice."""
+    owned = next(
+        (
+            u["reservations"]
+            for u in facts["users"].values()
+            if rid in (u.get("reservations") or [])
+        ),
+        [],
+    )
+    cancelled_here = {
+        (done.get("args") or {}).get("reservation_id")
+        for done in facts.get("done") or []
+        if done["tool"] == "cancel_reservation"
+    }
+    return [o for o in owned if o in cancelled_here or not _closed(facts["reservations"].get(o))]
+
+
+def _closed(reservation: dict[str, Any] | None) -> bool:
+    if not reservation:
+        return False
+    flights = reservation.get("flights") or []
+    return reservation.get("status") == "cancelled" or (
+        bool(flights) and all(flown(f) for f in flights)
+    )
+
+
+def _names(text: str, reservation_id: str) -> bool:
+    """Case, spaces and dashes don't matter: "aaa-111" names AAA111."""
+    return reservation_id.lower() in re.sub(r"[\s-]", "", text.lower())
 
 
 def _missing(action: Action, summary: str, facts: Facts) -> list[str]:

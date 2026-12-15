@@ -3,7 +3,7 @@ before its first write, so a customer is never left half-done (baseline task 23:
 the rebooking failed).
 
 `check_plan(steps, ...)` runs each step through the same checks as a real write (identity and
-ownership, payment rules, policy engine, money limits, fraud and input signals), but against the
+ownership, payment rules, policy engine, booking choice, money limits, fraud and input signals), but against the
 state the earlier steps would leave: a cancelled reservation, a new booking, a change already
 made (so P-43 sees that compensation comes after the change). The confirmation gate is not run
 here; it still runs on every real write, and one summary of the plan can cover all its steps.
@@ -30,6 +30,7 @@ from typing import Any
 
 from langchain_core.messages import BaseMessage
 
+from airline_agents.guardrails.confirmation import which_booking
 from airline_agents.guardrails.decision import ALLOW, Decision, block
 from airline_agents.guardrails.facts import Facts, empty_facts, update_facts
 from airline_agents.guardrails.identity import check_identity
@@ -93,6 +94,9 @@ def check_plan(
                 signals=signals,
                 confirm=False,
             )
+        if not decision.blocked:
+            chosen = which_booking(Action(tool, args), messages, simulated)
+            decision = chosen if chosen.blocked else decision
         if decision.blocked:
             return PlanResult(_at_step(decision, number, tool), number, approvals, plan)
         if decision.outcome == "NEEDS_APPROVAL":

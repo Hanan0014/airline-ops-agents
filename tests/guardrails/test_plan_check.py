@@ -24,7 +24,11 @@ CANCEL_BOTH = [
     {"tool": "cancel_reservation", "args": {"reservation_id": "V5XFMY"}},  # business, $4,930
     {"tool": "cancel_reservation", "args": {"reservation_id": "II4FUS"}},  # business, $2,285
 ]
-SAID = [HumanMessage("I'm Mia Garcia, mia_garcia_3833. My plans changed, cancel both trips.")]
+SAID = [  # she has more open bookings, so she names the ones she means (ASK-01)
+    HumanMessage(
+        "I'm Mia Garcia, mia_garcia_3833. My plans changed, cancel V5XFMY, II4FUS and TNNWN9."
+    )
+]
 
 
 def db():

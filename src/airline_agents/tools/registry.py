@@ -123,6 +123,12 @@ _SPECS = [
 TOOLS: dict[str, ToolSpec] = {spec.name: spec for spec in _SPECS}
 
 
+def is_irreversible(tool: str) -> bool:
+    """Cancel, flight change, paid bags: the effect cannot be undone."""
+    spec = TOOLS.get(tool)
+    return spec is not None and (spec.irreversible or spec.risk_tier is RiskTier.WRITE_IRREVERSIBLE)
+
+
 def tools_with_tier(tier: RiskTier) -> list[ToolSpec]:
     return [spec for spec in TOOLS.values() if spec.risk_tier is tier]
 
