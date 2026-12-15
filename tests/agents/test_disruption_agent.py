@@ -76,6 +76,9 @@ def test_it_waits_for_a_person_by_default(scripted):
     paused = graph.invoke(start_event(d), config)
     request = paused["__interrupt__"][0].value
     assert request["kind"] == "approval" and request["args"] == first()
+    # The same fields as every other approval: the approval store matches on call_id.
+    assert request["tool"] == "rebook_disrupted" and request["call_id"] == "call_1"
+    assert request["passengers"] == ["Chen Davis"] and request["alternatives"]
     assert legs(d, first()["reservation_id"]) != first()["flights"]
     graph.invoke(Command(resume={"decision": "approve", "reviewer": "r", "reason": ""}), config)
     assert legs(d, first()["reservation_id"]) == first()["flights"]

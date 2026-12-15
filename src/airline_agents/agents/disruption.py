@@ -29,7 +29,8 @@ from airline_agents.agents.specialist import (
     make_specialist_node,
 )
 from airline_agents.guardrails.decision import Decision, block
-from airline_agents.guardrails.pipeline import Approver
+from airline_agents.guardrails.facts import empty_facts
+from airline_agents.guardrails.pipeline import Approver, approval_request
 from airline_agents.observability.tracing import record_guardrail_event, record_tool_call
 from airline_agents.tools.ops_tools import OPS_TOOLS
 
@@ -71,15 +72,11 @@ def _review(
 ) -> tuple[dict[str, Any] | None, list[dict[str, Any]], str]:
     """Ask a person. Returns what to run (None: nothing), the events, and the refusal text."""
     rid, tool = args["reservation_id"], "rebook_disrupted"
+    booking = desk.db["reservations"][rid]
+    facts = {**empty_facts(), "reservations": {rid: booking}}
     request = {
-        "kind": "approval",
-        "id": call_id,
-        "agent": NAME,
-        "name": tool,
-        "args": args,
-        "rule_id": decision.rule_id,
-        "reason": decision.reason,
-        "current_flights": desk.db["reservations"][rid]["flights"],
+        **approval_request(NAME, tool, args, decision, facts=facts, call_id=call_id),
+        "current_flights": booking["flights"],
     }
     verdict = approver(request) if approver else interrupt(request)
     choice = reviewer_decision(verdict)
