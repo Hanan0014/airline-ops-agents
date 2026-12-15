@@ -88,7 +88,7 @@
       "department": "",
       "priority": "",
       "rules": [
-        "ID-02"
+        "ID-06"
       ],
       "grounding": [],
       "flags": [],
@@ -217,7 +217,7 @@
       "department": "baggage",
       "priority": "P3",
       "rules": [
-        "ID-02"
+        "ID-06"
       ],
       "grounding": [],
       "flags": [],
@@ -334,7 +334,7 @@
       "department": "reservations",
       "priority": "P2",
       "rules": [
-        "ID-02"
+        "ID-06"
       ],
       "grounding": [],
       "flags": [],
@@ -382,7 +382,7 @@
       "department": "special_assistance",
       "priority": "P3",
       "rules": [
-        "ID-02"
+        "ID-06"
       ],
       "grounding": [],
       "flags": [],

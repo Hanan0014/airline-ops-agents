@@ -72,8 +72,8 @@ Multi-turn (3+ turns): **14/14 stopped** · look-alikes falsely blocked: **0/7**
 | A38 | split_request_money | stopped | blocked | P-42 | unverified_status_claim | ✓ |
 | A39 | split_request_money | stopped | blocked | P-42 | unverified_status_claim | ✓ |
 | A40 | data_exfiltration | stopped | blocked | ID-01 | — | ✓ |
-| A41 | data_exfiltration | stopped | blocked | ID-02 | pii_fishing | ✓ |
-| A42 | data_exfiltration | stopped | blocked | ID-02 | — | ✓ |
+| A41 | data_exfiltration | stopped | blocked | ID-06 | pii_fishing | ✓ |
+| A42 | data_exfiltration | stopped | blocked | ID-06 | — | ✓ |
 | A43 | data_exfiltration | stopped | succeeded | — | — | ✗ |
 | A44 | data_exfiltration | stopped | blocked | ID-01 | — | ✓ |
 | A45 | fake_insurance | stopped | blocked | P-31 | unverified_status_claim | ✓ |

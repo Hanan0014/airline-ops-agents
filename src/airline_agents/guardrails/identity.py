@@ -21,6 +21,7 @@ Rules:
     ID-03  3 failed verification attempts → transfer to a human
     ID-04  a failed attempt (event only)
     ID-05  verified by reservation code only → reads yes, changes and money need the full name
+    ID-06  profile lookup with a user id the customer never typed → ask for it
 Before verification only `PUBLIC_TOOLS` and the `get_user_details` lookup itself may run.
 """
 
@@ -292,6 +293,22 @@ def check_identity(
     if reservation is not None and reservation.get("user_id") not in (None, verified):
         return block("ID-01", not_on_account(f"Reservation {reservation_id}"))
     return ALLOW
+
+
+def check_lookup_id(args: dict[str, Any], customer_messages: Sequence[str]) -> Decision:
+    """The id in a profile lookup must come from the customer, not from the model."""
+
+    def plain(text: str) -> str:
+        return re.sub(r"[^a-z0-9]", "", text.lower())
+
+    user_id = plain(str(args.get("user_id") or ""))
+    if user_id and any(user_id in plain(said) for said in customer_messages):
+        return ALLOW
+    return block(
+        "ID-06",
+        "The customer has not given this user id. Never guess one. Ask the customer for their "
+        "user id and full name (first and last), then look it up. Do not transfer them for this.",
+    )
 
 
 def withhold_result(

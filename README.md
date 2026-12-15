@@ -53,7 +53,7 @@ Every proposed write runs through the pipeline in this order; the first BLOCK wi
 | Layer | What it checks | Example rule |
 |---|---|---|
 | Permissions | the agent may call this tool at all | Booking cannot cancel |
-| Identity and ownership | customer verified by user id and full name; the record is theirs; writes need the name (a reservation code alone allows reads only) | ID-02, ID-05 |
+| Identity and ownership | customer verified by a user id they typed (never one the model made up) and full name; the record is theirs; writes need the name (a reservation code alone allows reads only) | ID-02, ID-05, ID-06 |
 | Payment rules | payment method is the customer's, at most 1 certificate, gift-card balance | P-13, PAY-02 |
 | Lookup before write | the record was read in this conversation | P-01 |
 | Policy engine | the airline policy against the real records: cancellation eligibility, basic-economy changes, free bags, compensation | P-31 already flown, P-43 compensation |

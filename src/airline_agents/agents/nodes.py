@@ -56,6 +56,7 @@ from airline_agents.guardrails.idempotency import (
 from airline_agents.guardrails.identity import (
     LOOKUP_TOOL,
     check_identity,
+    check_lookup_id,
     empty_identity,
     evaluate_identity,
     note_lookup,
@@ -290,6 +291,8 @@ def make_tools_node(
             if problems:
                 return answer(f"Error: Invalid arguments for {name}: {problems}", [])
             gate = check_identity(name, args, identity, state.get("facts"))
+            if not gate.blocked and name == LOOKUP_TOOL:
+                gate = check_lookup_id(args, customer_texts(state["messages"]))
             if gate.blocked:
                 log.warning("guardrail=identity action=BLOCK rule=%s tool=%s", gate.rule_id, name)
                 return answer(

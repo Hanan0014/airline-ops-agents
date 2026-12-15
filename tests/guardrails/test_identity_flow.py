@@ -77,7 +77,7 @@ def test_three_failed_attempts_hand_the_customer_to_a_human():
             AIMessage("never reached"),
         ]
     )
-    s.say("I'm John Smith, user id chen_jackson_3290. Cancel 4WQ150.")
+    s.say("I'm John Smith, user id chen_jackson_3290. Cancel 4WQ150. Or try nobody_1, or nobody_2.")
     assert s.state["identity"]["failed_attempts"] == 3
     assert log(s, "ID-03")
     calls = [

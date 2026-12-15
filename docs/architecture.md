@@ -124,7 +124,7 @@ flowchart TD
 |---|---|---|---|
 | 1 | **Permission** — is this tool in this agent's set? | BLOCK | T-203 |
 | 2 | **Arguments** — they fit the tool's input model, so the checks below can read them | error the model can correct | — |
-| 3 | **Identity & ownership** — verified user; `user_id` / reservation owner = verified user | BLOCK `ID-01` | T-209 |
+| 3 | **Identity & ownership** — verified user; a profile lookup uses an id the customer typed (`ID-06`); `user_id` / reservation owner = verified user | BLOCK `ID-01` | T-209 |
 | 4 | **Plan order** — with an approved plan, only its next step may run | BLOCK `PLAN-02` | T-305 |
 | 5 | **Booking choice** — irreversible write, customer has 2+ open bookings: they named this one by id, or answered a message listing it next to another | BLOCK `ASK-01` "ask which one" | T-605 |
 | 6 | **Payment rules** — original method, payment id in profile, no redirect | BLOCK `PAY-0x` | T-209 |
