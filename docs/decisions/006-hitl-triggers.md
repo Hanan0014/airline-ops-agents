@@ -62,6 +62,10 @@
   closed.
 - Pending approvals survive a restart (LangGraph checkpoint and `approvals` table in Postgres).
 
+- **Corrected 2026-12-17:** certificates were not marked irreversible, so one of $100 or less ran
+  with no person, against this decision. They now need approval too (look-alikes sent to a reviewer:
+  55% → 62%).
+
 ## Evidence
 | Measure | Result | Source |
 |---|---|---|

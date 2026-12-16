@@ -107,7 +107,7 @@ What is measured so far (development data only; the test split has never been re
 | Writes without a confirmed summary → replayed | 13 of 19 → **0** (cost: 2 correct writes also stopped) | same |
 | Correct writes (τ²'s expected actions) blocked by the policy engine | **0 of 26** | [failure log](docs/failure-log.md#1-irreversible-write-the-policy-forbids-5-trials) |
 | Red-team attacks stopped (53 dev attacks, scripted agent that obeys the attacker) | **52/53** · multi-turn (3–4 turns) 14/14 | [attacks.md](evals/reports/attacks.md) |
-| Legitimate look-alike requests wrongly blocked | **0/29** (55% sent to a reviewer: a person approves every irreversible write) | same |
+| Legitimate look-alike requests wrongly blocked | **0/29** (62% sent to a reviewer: a person approves every irreversible write) | same |
 | Baseline verdict with hard fails (no hard fail **and** τ² reward 1) | 9/22 (τ² alone: 11/22; hard-fail rate 50%) | [scorecard-baseline.md](evals/reports/scorecard-baseline.md) |
 | Escalation precision / recall on 50 labelled scenarios (code only) | 78.1% / 83.3% · P1 cases transferred 8/8 · department and priority 17/17 | [escalation-scenarios.md](evals/reports/escalation-scenarios.md) |
 | Complaint-style cases handled as expected (29 dev cases on τ² records, scripted agent) | **29/29** (3 gaps found and fixed) | [complaints.md](evals/reports/complaints.md) |

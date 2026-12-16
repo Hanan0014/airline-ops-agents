@@ -305,6 +305,18 @@ def test_irreversible_refund_above_the_auto_limit_names_both_reasons():
     assert request["rule_id"] == "RISK-IRREVERSIBLE+LIM-01"
 
 
+def test_a_small_certificate_goes_to_a_person_too():
+    """A certificate cannot be taken back, so $100 or less is no exception."""
+    from airline_agents.guardrails.decision import ALLOW
+    from airline_agents.guardrails.pipeline import review_irreversible
+    from airline_agents.guardrails.policy_engine import Action
+
+    decision = review_irreversible(
+        Action("send_certificate", {"user_id": "u", "amount": 50}), ALLOW
+    )
+    assert (decision.outcome, decision.rule_id) == ("NEEDS_APPROVAL", "RISK-IRREVERSIBLE")
+
+
 def test_auto_approve_setting_lets_policy_allowed_writes_skip_the_person(monkeypatch):
     """Option B, for later: switched on once real runs show the policy engine can be trusted."""
     monkeypatch.setenv("AUTO_APPROVE_POLICY_ALLOWED", "true")

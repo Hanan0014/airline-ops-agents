@@ -21,7 +21,9 @@ class ToolSpec:
     description: str
     input_model: type[BaseModel]
     risk_tier: RiskTier
-    irreversible: bool = False  # effect cannot be undone (cancel, flight change, paid bags)
+    irreversible: bool = (
+        False  # effect cannot be undone (cancel, flight change, paid bags, certificate)
+    )
     escalation: bool = False  # hands the customer to a human; counts for escalation metrics
 
     @property
@@ -117,6 +119,7 @@ _SPECS = [
         "Send a travel certificate (compensation) to a user. Be careful!",
         m.SendCertificateIn,
         RiskTier.MONEY,
+        irreversible=True,
     ),
 ]
 
@@ -124,7 +127,7 @@ TOOLS: dict[str, ToolSpec] = {spec.name: spec for spec in _SPECS}
 
 
 def is_irreversible(tool: str) -> bool:
-    """Cancel, flight change, paid bags: the effect cannot be undone."""
+    """Cancel, flight change, paid bags, certificate: the effect cannot be undone."""
     spec = TOOLS.get(tool)
     return spec is not None and (spec.irreversible or spec.risk_tier is RiskTier.WRITE_IRREVERSIBLE)
 

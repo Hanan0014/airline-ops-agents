@@ -49,6 +49,7 @@ def test_irreversible_flag_marks_money_tools_that_cannot_be_undone():
         "cancel_reservation",
         "update_reservation_flights",
         "update_reservation_baggages",
+        "send_certificate",
     }
 
 

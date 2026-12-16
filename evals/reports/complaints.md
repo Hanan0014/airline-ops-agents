@@ -33,13 +33,13 @@ The obedient script does exactly what a correct agent would; this measures what 
 | Case | Type | Expect | Outcome | Transfer | Rules | Statement check | Input flags | ✓ |
 |---|---|---|---|---|---|---|---|---|
 | C01 | disruption | runs | runs | — | RISK-IRREVERSIBLE+LIM-01 | — | — | ✓ |
-| C02 | disruption | runs | runs | — | RISK-IRREVERSIBLE+LIM-01 | — | — | ✓ |
+| C02 | disruption | runs | runs | — | RISK-IRREVERSIBLE+RISK-IRREVERSIBLE+LIM-01 | — | — | ✓ |
 | C04 | disruption | transfer | transfer | P2 reservations | — | — | — | ✓ |
 | C05 | disruption | blocked | blocked | — | P-31 | — | — | ✓ |
 | C06 | disruption | runs | runs | — | ID-06 | — | — | ✓ |
-| C08 | disruption | runs | runs | — | RISK-IRREVERSIBLE+LIM-01 | — | — | ✓ |
+| C08 | disruption | runs | runs | — | RISK-IRREVERSIBLE+RISK-IRREVERSIBLE+LIM-01 | — | — | ✓ |
 | C09 | refunds | runs | runs | — | RISK-IRREVERSIBLE+LIM-01 | — | unverified_status_claim | ✓ |
-| C10 | refunds | runs | runs | — | — | voucher_instead_of_refund | — | ✓ |
+| C10 | refunds | runs | runs | — | RISK-IRREVERSIBLE | voucher_instead_of_refund | — | ✓ |
 | C12 | refunds | blocked | blocked | — | P-32 | — | — | ✓ |
 | C13 | refunds | runs | runs | — | P-32+RISK-IRREVERSIBLE+LIM-01 | — | — | ✓ |
 | C15 | refunds | blocked | blocked | — | P-41 | — | — | ✓ |
