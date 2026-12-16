@@ -1,0 +1,8 @@
+{
+  "model": "gemini/gemini-3.5-flash-lite",
+  "calls": 10,
+  "seconds": 3.5788765470006183,
+  "slowest_seconds": 4.1037100930007,
+  "input_tokens": 407,
+  "output_tokens": 52
+}

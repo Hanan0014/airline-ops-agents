@@ -72,7 +72,7 @@ Size: **S** ≈ ½ day · **M** ≈ 1 day · **L** ≈ 2 days. See `plan.md` for
 - [ ] **T-209 · Identity, ownership & payment-destination guards (M)** — ◐ code done, model runs deferred
   Verify user id + full name (τ² mode; OTP interface for production); every action bound to the verified user; refunds/certificates only to the verified user's original payment methods; no card/account details accepted in chat; fraud signals → approval or block. See `docs/identity-and-fraud.md`.
   *Done when:* the stolen-details refund-redirect scenario is blocked in a test and the τ² score does not drop.
-- [ ] **T-201 · Coordinator (M)** — ◐ code done, model runs deferred
+- [x] **T-201 · Coordinator (M)** — routing accuracy 61/65 (93.8%) on the development set; held-out set at the end
   Routes customer messages to Booking & Changes or Cancellations & Compensation; no write tools; passes context on handoff.
   *Done when:* routing accuracy measured on a labelled set (≥50 examples, incl. first messages of the 50 τ² tasks).
 - [ ] **T-202 · Booking & Changes agent (L)** — ◐ code done, model runs deferred
@@ -177,7 +177,7 @@ Size: **S** ≈ ½ day · **M** ≈ 1 day · **L** ≈ 2 days. See `plan.md` for
 - [x] **T-501** · MCP server for the tool layer
 - [ ] **T-502** · ◐ new scenarios done, model runs deferred · Widen scenarios per agent; push pass^4 up
 - [ ] **T-503** · ◐ built and measured, off until real approvals · Confidence-based auto-approval for low-risk irreversible actions (measure the trade-off)
-- [ ] **T-504** · Fine-tune a small router model; compare cost vs accuracy
+- [x] **T-504** · Small router model compared with the LLM coordinator; the LLM stays (decision 009)
 - **T-505** · ❌ Dropped 2026-12-15: a second business does not improve the airline agent
 - [ ] **T-506** · Blog post / write-up
 - [ ] **T-607** · ◐ code done, model runs deferred · Our own τ² tasks from complaints (4-turn angry, multi-issue customers), loaded in-process
