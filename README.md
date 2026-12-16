@@ -76,7 +76,9 @@ idempotency keys and an audit log.
 
 The last rule is the safe start ([need-to-be-done §4](docs/need-to-be-done.md), option A). Once
 real runs show the reviewers approve those writes unchanged, `AUTO_APPROVE_POLICY_ALLOWED=true`
-lets policy-allowed writes run alone (option B).
+lets policy-allowed writes run alone (option B). A safer version,
+`AUTO_APPROVE_MIN_CONFIDENCE`, also asks for a second check of the records with no doubt left
+([decision 008](docs/decisions/008-auto-approval.md)).
 
 In the live runtime the graph pauses with a durable LangGraph interrupt (checkpoint in Postgres),
 and a reviewer decides through the approval API. If nobody decides within

@@ -143,6 +143,11 @@ unchanged (38/39, 0/22). Option C (raise `MAX_REFUND_AUTO`) is still open.
 is `RISK-IRREVERSIBLE`, **every one approved unchanged** (no edit, no reject). The numbers come
 from the T-402 report (`evals/reports/escalations/<run>.jsonl`).
 
+**Safer version of B** (built 2026-12-17, off): `AUTO_APPROVE_MIN_CONFIDENCE=100` lets a change run
+alone only when a second check of the records has no doubt. It saves 29% of approvals instead of
+59%, but with a broken rule 0 wrong changes ran instead of 19. Recommended in place of B once the bar
+above is met, counting approvals with a score of 100. See `docs/decisions/008-auto-approval.md`.
+
 **What the scenarios show** (`evals/reports/escalation-scenarios.md`, no LLM): 7 of 13 cases that
 need no person still went to a reviewer. Every one was a cancellation, bag change or flight
 change that the policy clearly allows (or clearly forbids). Two settings cause it:

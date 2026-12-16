@@ -18,6 +18,7 @@ from typing import Any
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 
+from airline_agents.guardrails.confidence import Confidence, min_confidence, write_confidence
 from airline_agents.guardrails.confirmation import confirmation_gate, which_booking
 from airline_agents.guardrails.decision import Decision
 from airline_agents.guardrails.escalation_rules import priority
@@ -47,22 +48,25 @@ def auto_approve_policy_allowed() -> bool:
     return os.getenv("AUTO_APPROVE_POLICY_ALLOWED", "").strip().lower() in ("1", "true", "yes")
 
 
-def review_irreversible(action: Action, decision: Decision) -> Decision:
-    """Plan §7: an irreversible write goes to a person, even when the policy allowed it."""
+def review_irreversible(
+    action: Action, decision: Decision, confidence: Confidence | None = None
+) -> Decision:
+    """Plan §7: an irreversible write goes to a person, even when the policy allowed it. With
+    AUTO_APPROVE_MIN_CONFIDENCE set (off by default), one the second opinion is sure about runs."""
     if (
         not is_irreversible(action.tool)
         or auto_approve_policy_allowed()
         or IRREVERSIBLE_RULE in decision.rule_id
     ):
         return decision
-    return combine(
-        decision,
-        Decision(
-            "NEEDS_APPROVAL",
-            IRREVERSIBLE_RULE,
-            f"{action.tool} cannot be undone; a reviewer approves it.",
-        ),
-    )
+    threshold = min_confidence()
+    if threshold is not None and confidence is not None and confidence.score >= threshold:
+        return decision
+    reason = f"{action.tool} cannot be undone; a reviewer approves it."
+    if confidence is not None:
+        doubts = "; ".join(confidence.doubts) or "the records support it"
+        reason += f" Confidence {confidence.score}/100: {doubts}."
+    return combine(decision, Decision("NEEDS_APPROVAL", IRREVERSIBLE_RULE, reason))
 
 
 def combine(first: Decision, second: Decision) -> Decision:
@@ -109,7 +113,8 @@ def check_write(
     decision = check(action, Context(facts=facts, customer_messages=said))
     if decision.blocked:
         return decision
-    decision = review_irreversible(action, decision)
+    sure = write_confidence(action, messages, facts, input_risk=input_risk, signals=signals)
+    decision = review_irreversible(action, decision, sure)
     decision = combine(
         decision, check_money(action, facts, money_limits or MoneyLimits.from_env(), ledger=ledger)
     )
