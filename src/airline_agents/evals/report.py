@@ -47,7 +47,9 @@ def meta_from_results(
         tasks=tasks,
         trials=int(info.get("num_trials") or 0),
         seed=info.get("seed"),
-        git_commit=str(info.get("git_commit") or "?")[:7],
+        git_commit=" + ".join(
+            str(c or "?")[:7] for c in info.get("combined_commits") or [info.get("git_commit")]
+        ),
         date=str(results.get("timestamp", ""))[:10],
         results_path=results_path,
     )

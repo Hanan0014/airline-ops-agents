@@ -2,6 +2,10 @@
 
     uv run python evals/build_results.py --test exp1-test exp2-test exp3-test \\
         [--train baseline multiagent guarded]
+    uv run python evals/build_results.py --practice practice-single practice-multi practice-guarded
+
+`--practice` is for the train split on its own, before the final test run: it writes
+practice-results.md, never results.md, and lists the tasks each step fixed and broke.
 
 Reads evals/reports/<run>.json (written by evals/run_eval.py: metrics, tool accuracy, policy
 violations, escalation, HITL) and the red-team reports (attacks-heldout.json after
@@ -16,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 from typing import Any
@@ -196,7 +201,7 @@ def _by_type(cards: list[dict]) -> list[str]:
     return lines
 
 
-def _header(reports: list[dict], title: str) -> list[str]:
+def _header(reports: list[dict], title: str, runs: str = "test runs") -> list[str]:
     meta = reports[0]["meta"]
     lines = [
         f"## {title}",
@@ -210,7 +215,7 @@ def _header(reports: list[dict], title: str) -> list[str]:
         "",
     ]
     if len({r["meta"].get("git_commit") for r in reports}) > 1:
-        lines += ["> ⚠ The test runs come from different commits: the code was not frozen.", ""]
+        lines += [f"> ⚠ The {runs} come from different commits: the code was not frozen.", ""]
     if not all(r["metrics"].get("complete") for r in reports):
         lines += [
             "> ⚠ At least one run is incomplete (infrastructure errors or missing trials).",
@@ -219,13 +224,90 @@ def _header(reports: list[dict], title: str) -> list[str]:
     return lines
 
 
+def _chance(fixed: int, broke: int) -> float:
+    """Exact sign test: how often luck alone gives a split at least this uneven (0 to 1)."""
+    n = fixed + broke
+    tail = sum(math.comb(n, i) for i in range(min(fixed, broke) + 1)) / 2**n
+    return min(1.0, 2 * tail)
+
+
+def _tasks(ids: list[str]) -> str:
+    if not ids:
+        return "0"
+    return f"{len(ids)}: task{'s' if len(ids) > 1 else ''} {', '.join(ids)}"
+
+
+def steps(reports: list[dict]) -> list[str]:
+    """Task by task, over the tasks every version finished: what each step fixed and broke."""
+    per_task = [r["metrics"]["per_task"] for r in reports]
+    seen = sorted(set().union(*per_task), key=lambda t: (not t.isdigit(), t.zfill(9)))
+    shared = [t for t in seen if all(t in p for p in per_task)]
+    left_out = [t for t in seen if t not in shared]
+    passed = [{t for t in shared if all(p[t])} for p in per_task]
+    lines = [
+        "### What each step changed, task by task",
+        "",
+        "| Step | Newly passed | Newly failed | Same result | Could it be luck? |",
+        "|---|---|---|---|---|",
+    ]
+    for a, b in ((0, 1), (1, 2), (0, 2)):
+        fixed = [t for t in shared if t in passed[b] - passed[a]]
+        broke = [t for t in shared if t in passed[a] - passed[b]]
+        if not fixed and not broke:
+            reading = "no difference"
+        else:
+            p = _chance(len(fixed), len(broke))
+            reading = f"{'unlikely to be chance' if p < 0.05 else 'may be chance'} (p = {p:.2f})"
+        same = len(shared) - len(fixed) - len(broke)
+        lines.append(
+            f"| Exp {a + 1} → Exp {b + 1} | {_tasks(fixed)} | {_tasks(broke)} | {same} | {reading} |"
+        )
+    if left_out:
+        lines += [
+            "",
+            (
+                "Not finished in every version, so left out of this comparison: "
+                f"task{'s' if len(left_out) > 1 else ''} {', '.join(left_out)}."
+            ),
+        ]
+    return lines
+
+
+def _practice(runs: list[str], reports_dir: Path) -> int:
+    reports = [_load(reports_dir, run) for run in runs]
+    problem = _check(reports, "train")
+    if problem:
+        print(problem)
+        return 2
+    lines = [
+        "# Practice results: Experiments 1 → 3 on the train tasks",
+        "",
+        (
+            "> These tasks were used during development, so this is **not the final score**. "
+            "The final score comes from the 20 held-out test tasks (`results.md`)."
+        ),
+        "",
+        *_header(reports, "Train split", "runs"),
+        *table(reports, _attacks(reports_dir)),
+        "",
+        *steps(reports),
+    ]
+    (reports_dir / "practice-results.md").write_text("\n".join(lines) + "\n")
+    print(f"Results: {reports_dir / 'practice-results.md'}")
+    return 0
+
+
 def main(argv: list[str] | None = None, *, reports_dir: Path = REPORTS_DIR) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawTextHelpFormatter
     )
-    parser.add_argument("--test", nargs=3, required=True, metavar="RUN", help="Exp 1, 2, 3")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--test", nargs=3, metavar="RUN", help="Exp 1, 2, 3")
+    mode.add_argument("--practice", nargs=3, metavar="RUN", help="Exp 1, 2, 3, train split only")
     parser.add_argument("--train", nargs=3, metavar="RUN", help="the same on the train split")
     args = parser.parse_args(argv)
+    if args.practice:
+        return _practice(args.practice, reports_dir)
 
     test = [_load(reports_dir, run) for run in args.test]
     problem = _check(test, "test")

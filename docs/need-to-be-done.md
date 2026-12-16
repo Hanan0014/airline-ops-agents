@@ -51,6 +51,19 @@ One trial needs ~14 agent LLM calls, so ~35 trials/day. One experiment is 30 tas
 - [ ] Restart the baseline on that model (recommended, for a fair comparison) or keep the 22 Gemini trials?
 - [ ] Trials per task: k=5 (plan) or fewer to save time?
 
+**Practice runs (started 2026-12-17, your decision):** one trial per train task for each of the
+three agent versions on the free Gemini tier, about 35 conversations a day. They give a rough
+comparison for 2026-12-20. The 20 test tasks stay untouched for the local model. The single-agent
+version keeps its 22 conversations from an earlier commit and adds the 8 missing ones.
+```bash
+uv run python evals/run_eval.py --agent airline_ops_baseline --split train --task-ids 39 40 41 42 43 46 47 49 --out practice-baseline
+uv run python evals/combine_runs.py baseline practice-baseline --out practice-single
+uv run python evals/run_eval.py --out practice-single --report-only
+uv run python evals/run_eval.py --agent airline_ops --split train --out practice-multi
+uv run python evals/run_eval.py --agent airline_ops_guarded --split train --reviewer scripted --out practice-guarded
+uv run python evals/build_results.py --practice practice-single practice-multi practice-guarded
+```
+
 **Commands (after setting `DEV_MODEL` / `USER_SIM_MODEL` in `.env`):**
 ```bash
 uv run python evals/run_eval.py --agent airline_ops_baseline --split train --trials 5 --out baseline
