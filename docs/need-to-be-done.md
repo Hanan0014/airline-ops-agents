@@ -22,7 +22,6 @@ One trial needs ~14 agent LLM calls, so ~35 trials/day. One experiment is 30 tas
 |---|---|---|
 | T-105 | Baseline report (Experiment 1) | 22 of 150 trials done (15 more failed on quota; `--auto-resume` re-runs them) |
 | T-106 | Failure log from the baseline | needs T-105 |
-| T-201 | Routing accuracy on the 65-example dev set | code done, not measured (65 LLM calls) |
 | T-202 | Multi-agent run + comparison table vs baseline (Experiment 2) | code done, 2-task smoke only |
 | T-204 | Guarded system run (Experiment 3, `airline_ops_guarded`) | code done, never run on τ² |
 | T-303 | Cancellations agent on the train cancel/compensation tasks vs baseline; `check_violations.py` must report 0 | code done; baseline already has 3 violations in its 22 trials |
@@ -67,7 +66,7 @@ uv run python evals/build_results.py --practice practice-single practice-multi p
 **Commands (after setting `DEV_MODEL` / `USER_SIM_MODEL` in `.env`):**
 ```bash
 uv run python evals/run_eval.py --agent airline_ops_baseline --split train --trials 5 --out baseline
-uv run python evals/run_routing.py                                   # T-201 routing accuracy
+uv run python evals/run_routing.py --set heldout --final             # only at the end: held-out routing
 uv run python evals/run_eval.py --agent airline_ops --split train --trials 5 --out multiagent-booking
 uv run python evals/compare.py baseline multiagent-booking           # T-202 table
 uv run python evals/run_eval.py --agent airline_ops_guarded --split train --trials 5 --out guarded

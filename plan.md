@@ -273,6 +273,7 @@ Composition — the two halves are not balanced, so report them separately and d
 
 - Test leans on **booking**; train leans on **refusals**. Booking-agent quality must be built from train tasks + policy rules + unit tests, not from test failures.
 - **Known exposure:** test task **2** was viewed in the Week 0 reference run (`evals/reports/tau2-reference.md`). Noted here; not excluded (one task, viewed before any of our code existed).
+- **Second exposure (2026-12-17):** the first messages of test tasks **8, 16, 18 and 19** were printed by accident while listing `evals/routing/routing_heldout.jsonl` (the opening request only; no conversation, answer or result). Nothing was changed because of them. Report the final routing accuracy with and without these four, and name them next to the final scores.
 - Other hand-made sets (routing labels, red-team attacks, look-alike legit requests) get the same rule: write a held-out part before tuning and only score it at the end.
 
 ### Experiments (the story for the README)

@@ -115,3 +115,35 @@ def test_committed_dev_set_is_large_enough_and_valid():
     assert len(rows) >= 50
     assert {r["expected_agent"] for r in rows} == {"booking", "cancellations", "human"}
     assert len({r["id"] for r in rows}) == len(rows)
+
+
+def test_resume_asks_only_for_the_failed_examples(tmp_path):
+    """The free quota or an overloaded model can fail a few calls: keep the rest."""
+    rows = [
+        {"id": "a", "text": "book a flight", "expected_agent": "booking", "source": "x"},
+        {"id": "b", "text": "cancel my trip", "expected_agent": "cancellations", "source": "x"},
+    ]
+    path = tmp_path / "set.jsonl"
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    old = {"model": "scripted", "predictions": {"a": "booking", "b": "error"}}
+    (tmp_path / "routing.json").write_text(json.dumps(old))
+    asked = []
+
+    def predict(router, text):
+        asked.append(text)
+        return "cancellations"
+
+    original, run_routing.predict = run_routing.predict, predict
+    try:
+        args = ["--set-file", str(path), "--out", "routing", "--resume"]
+        assert run_routing.main(args, model=object.__new__(_NoModel), reports_dir=tmp_path) == 0
+    finally:
+        run_routing.predict = original
+    assert asked == ["cancel my trip"]
+    report = json.loads((tmp_path / "routing.json").read_text())
+    assert (report["correct"], report["errors"]) == (2, 0)
+
+
+class _NoModel:
+    def bind_tools(self, tools, **_):
+        return self

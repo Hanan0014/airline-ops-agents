@@ -1,6 +1,7 @@
 """Routing eval (T-201): how often does the coordinator pick the right specialist?
 
     uv run python evals/run_routing.py                    # dev set  -> evals/reports/routing.md
+    uv run python evals/run_routing.py --resume           # retry only the calls that failed
     uv run python evals/run_routing.py --set heldout --final   # held-out set, only at the end
 
 Each example is one first customer message with its expected agent (booking, cancellations or
@@ -155,6 +156,16 @@ def _default_model(name: str | None) -> tuple[Any, str]:
     return build_chat_model(cfg), cfg.model
 
 
+def _earlier(path: Path, model_name: str) -> dict[str, str]:
+    """The answers of the last report that did not fail, if the same model gave them."""
+    if not path.exists():
+        return {}
+    report = json.loads(path.read_text())
+    if report["model"] != model_name:
+        return {}
+    return {k: v for k, v in report["predictions"].items() if v != "error"}
+
+
 def main(
     argv: list[str] | None = None, *, model: Any = None, reports_dir: Path = REPORTS_DIR
 ) -> int:
@@ -165,6 +176,7 @@ def main(
     parser.add_argument("--model", help="override DEV_MODEL")
     parser.add_argument("--out", help="report name (default: routing / routing-heldout)")
     parser.add_argument("--max-concurrency", type=int, default=2)
+    parser.add_argument("--resume", action="store_true", help="keep the last report's answers")
     args = parser.parse_args(argv)
     if args.set == "heldout" and not args.final and not args.set_file:
         parser.error("the held-out set is scored only at the end: pass --final")
@@ -175,11 +187,14 @@ def main(
     if model is None:
         model, model_name = _default_model(args.model)
     router = make_router(model)
+    out = args.out or ("routing" if args.set == "dev" else "routing-heldout")
+    kept = _earlier(reports_dir / f"{out}.json", model_name) if args.resume else {}
     with ThreadPoolExecutor(max_workers=args.max_concurrency) as pool:
-        predictions = list(pool.map(lambda e: predict(router, e["text"]), examples))
+        predictions = list(
+            pool.map(lambda e: kept.get(e["id"]) or predict(router, e["text"]), examples)
+        )
 
     result = score(examples, predictions)
-    out = args.out or ("routing" if args.set == "dev" else "routing-heldout")
     reports_dir.mkdir(parents=True, exist_ok=True)
     (reports_dir / f"{out}.md").write_text(
         render_markdown(result, routing_set=args.set, model=model_name)
