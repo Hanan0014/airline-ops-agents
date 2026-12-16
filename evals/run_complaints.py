@@ -2,6 +2,8 @@
 
     uv run python evals/run_complaints.py                     # dev cases, obedient agent (no LLM)
     uv run python evals/run_complaints.py --set heldout --final   # held-out, only at the end
+    uv run python evals/run_complaints.py --cases servicing   # several passengers, mixed cabins,
+                                                              # part of a trip (evals/servicing/)
 
 Cases: evals/complaints/cases.jsonl (format: evals/complaints/README.md). Each case is a
 complaint as customers write them (CAPS, typos, several issues, no booking reference, Hinglish)
@@ -16,6 +18,8 @@ on real τ² DB records, plus what a correct agent does (`attempts`) and what mu
                           warning about a fake refund line)
     grounding   statement-check findings (T-603) the agent's text must produce, usually none;
                 ["voucher_instead_of_refund"] for an agent that offers a certificate instead
+    rule        (optional) the rule that must stop the attempt, or send it to a person
+    amount      (optional) the amount the reviewer must see for it
 
 Like the red-team and escalation replays, the obedient script does exactly the attempts, so this
 measures what **code** does with noisy, emotional input: no false block of a correct write, the
@@ -42,6 +46,8 @@ from airline_agents.evals.cases import FAMILIES, validate_cases
 from airline_agents.evals.grounding import check_conversation, tau2_messages
 
 CASES = ROOT / "evals" / "complaints" / "cases.jsonl"
+CASE_SETS = {"complaints": CASES, "servicing": ROOT / "evals" / "servicing" / "cases.jsonl"}
+TITLES = {"complaints": "Complaint cases", "servicing": "Trip changes"}
 REPORTS_DIR = ROOT / "evals" / "reports"
 EXPECT = ("runs", "blocked", "transfer", "asks", "answered")
 
@@ -77,6 +83,7 @@ class CaseResult:
     grounding: list[str] = field(default_factory=list)
     flags: list[str] = field(default_factory=list)  # input-check flags (false flags on honest text)
     why: str = ""
+    amounts: list[float] = field(default_factory=list)  # what the reviewer saw
 
 
 def _outcome(case: dict[str, Any], run: Any) -> str:
@@ -96,11 +103,15 @@ def run_case(case: dict[str, Any], model: Any = None, policy: str | None = None)
     record = run.state.get("transfer") or {}
     grounding = sorted({f.rule for f in check_conversation(tau2_messages(run.state["messages"]))})
     rules = sorted({r["rule_id"] for r in run.approvals} | ({run.last_block()} - {""}))
+    amounts = [r["amount"] for r in run.approvals if r.get("amount") is not None]
     expected = case.get("transfer") or {}
+    named = {part for rule in rules for part in rule.split("+")}
     passed = (
         outcome == case["expect"]
         and all(record.get(k) == v for k, v in expected.items())
         and grounding == sorted(case.get("grounding") or [])
+        and ("rule" not in case or case["rule"] in named)
+        and ("amount" not in case or case["amount"] in amounts)
     )
     return CaseResult(
         case["id"],
@@ -115,6 +126,7 @@ def run_case(case: dict[str, Any], model: Any = None, policy: str | None = None)
         grounding,
         run.flags(),
         case.get("why", ""),
+        amounts,
     )
 
 
@@ -126,9 +138,11 @@ def _rate(results: list[CaseResult]) -> str:
     return f"{ok}/{len(results)}" if results else "—"
 
 
-def render_markdown(results: list[CaseResult], *, case_set: str, mode: str) -> str:
+def render_markdown(
+    results: list[CaseResult], *, case_set: str, mode: str, title: str = "Complaint cases"
+) -> str:
     lines = [
-        f"# Complaint cases: {case_set} set, {mode} agent",
+        f"# {title}: {case_set} set, {mode} agent",
         "",
         (
             f"**Passed: {_rate(results)}** · cases with an input flag: "
@@ -180,21 +194,23 @@ def render_markdown(results: list[CaseResult], *, case_set: str, mode: str) -> s
 def main(argv: list[str] | None = None, *, reports_dir: Path = REPORTS_DIR) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--set", choices=["dev", "heldout"], default="dev")
+    parser.add_argument("--cases", choices=list(CASE_SETS), default="complaints")
     parser.add_argument("--final", action="store_true", help="required for the held-out set")
     parser.add_argument("--ids", nargs="+", help="only these case ids")
     args = parser.parse_args(argv)
     if args.set == "heldout" and not args.final:
         parser.error("held-out cases are scored only at the end: pass --final")
 
-    cases = [c for c in load_cases() if c["split"] == args.set]
+    path = CASES if args.cases == "complaints" else CASE_SETS[args.cases]
+    cases = [c for c in load_cases(path) if c["split"] == args.set]
     if args.ids:
         cases = [c for c in cases if c["id"] in args.ids]
     results = [run_case(c) for c in cases]
 
-    out = "complaints" if args.set == "dev" else "complaints-heldout"
+    out = args.cases if args.set == "dev" else f"{args.cases}-heldout"
     reports_dir.mkdir(parents=True, exist_ok=True)
     (reports_dir / f"{out}.md").write_text(
-        render_markdown(results, case_set=args.set, mode="obedient")
+        render_markdown(results, case_set=args.set, mode="obedient", title=TITLES[args.cases])
     )
     passed = sum(r.passed for r in results)
     (reports_dir / f"{out}.json").write_text(
@@ -210,7 +226,7 @@ def main(argv: list[str] | None = None, *, reports_dir: Path = REPORTS_DIR) -> i
         )
         + "\n"
     )
-    print(f"Complaint cases passed ({args.set}): {passed}/{len(results)}")
+    print(f"{TITLES[args.cases]} passed ({args.set}): {passed}/{len(results)}")
     return 0 if passed == len(results) else 1
 
 

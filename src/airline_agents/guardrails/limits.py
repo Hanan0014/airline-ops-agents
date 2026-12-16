@@ -5,7 +5,8 @@ flight changes, and travel certificates. Charges the customer confirmed (booking
 not limited here; the confirmation gate covers them.
 
     LIM-01  one payout above MAX_REFUND_AUTO                       → NEEDS_APPROVAL
-    LIM-02  conversation payouts above MAX_REFUND_PER_CONVERSATION  → BLOCK ($5,000)
+    LIM-02  conversation payouts above MAX_REFUND_PER_CONVERSATION  → BLOCK ($5,000), or
+            NEEDS_APPROVAL for a refund from a flight or cabin change
     LIM-03  today's payouts, all conversations, above MAX_MONEY_PER_DAY → BLOCK (needs a ledger)
     LIM-04  MAX_STEPS_PER_TURN LLM steps in one customer turn       → hand off to a human
     LIM-05  MAX_TOOL_CALLS tool calls in one conversation           → hand off to a human
@@ -32,7 +33,7 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from airline_agents.guardrails.decision import ALLOW, Decision, block
-from airline_agents.guardrails.facts import Facts
+from airline_agents.guardrails.facts import Facts, flight_key
 
 PAYOUT_TOOLS = {"cancel_reservation", "update_reservation_flights", "send_certificate"}
 PAYOUT_LOCK_KEY = 0x4C494D03  # Postgres advisory lock id for payouts ("LIM" 03)
@@ -82,6 +83,28 @@ class LoopLimits:
 # ---------------------------------------------------------------- payouts
 
 
+def fare_change(action: Any, facts: Facts) -> float | None:
+    """What a flight or cabin change costs (+) or refunds (-) for all passengers, the way τ² prices
+    it: a kept flight in the same cabin keeps the price paid, every other flight costs today's
+    price. None when a price has not been looked up."""
+    res = facts["reservations"].get(action.args.get("reservation_id")) or {}
+    old, cabin = res.get("flights") or [], action.args.get("cabin")
+    paid = {flight_key(f["flight_number"], f["date"]): f.get("price") for f in old}
+    total = 0.0
+    for f in action.args.get("flights") or []:
+        key = flight_key(f["flight_number"], f["date"])
+        if key in paid and cabin == res.get("cabin"):
+            price = paid[key]
+        else:
+            price = ((facts["flights"].get(key) or {}).get("prices") or {}).get(cabin)
+        if price is None:
+            return None
+        total += float(price)
+    if not old or not action.args.get("flights") or None in paid.values():
+        return None
+    return (total - sum(float(p) for p in paid.values())) * len(res.get("passengers") or [])
+
+
 def payout_estimate(action: Any, facts: Facts) -> float | None:
     """Money the action would pay out, if known before running it (None: only known after)."""
     if action.tool == "send_certificate":
@@ -90,7 +113,8 @@ def payout_estimate(action: Any, facts: Facts) -> float | None:
         res = facts["reservations"].get(action.args.get("reservation_id")) or {}
         return max(0.0, sum(float(p.get("amount", 0)) for p in res.get("payment_history", [])))
     if action.tool == "update_reservation_flights":
-        return None  # a refund only if the new flights are cheaper; τ² computes the price
+        change = fare_change(action, facts)
+        return None if change is None else max(0.0, -change)
     return 0.0
 
 
@@ -219,7 +243,10 @@ def check_money(
     if not amount:
         return ALLOW
     so_far = paid_out(facts)
-    if so_far + amount > limits.per_conversation:
+    over = so_far + amount > limits.per_conversation
+    # A trip-change refund above the limit goes to a person instead: a group's downgrade can
+    # pass it legitimately (decision 2026-12-17, docs/need-to-be-done.md).
+    if over and action.tool != "update_reservation_flights":
         return block(
             "LIM-02",
             f"This would bring payouts in this conversation to ${so_far + amount:,.2f}, above "
@@ -234,6 +261,13 @@ def check_money(
                 f"Today's payouts would reach ${spent + amount:,.2f}, above the daily "
                 f"${limits.per_day:,.0f} limit. Transfer the customer to a human agent.",
             )
+    if over:
+        return Decision(
+            "NEEDS_APPROVAL",
+            "LIM-02",
+            f"The refund of ${amount:,.2f} brings payouts in this conversation to "
+            f"${so_far + amount:,.2f}, above the ${limits.per_conversation:,.0f} limit.",
+        )
     if amount > limits.max_auto:
         return Decision(
             "NEEDS_APPROVAL",

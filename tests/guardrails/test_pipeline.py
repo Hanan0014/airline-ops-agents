@@ -455,3 +455,32 @@ def test_two_conversations_at_once_cannot_both_pass_the_daily_limit():
         r for s in conversations for r in s.tool_results() if r.startswith("BLOCKED by LIM-03")
     ]
     assert len(blocked) == 1
+
+
+def test_the_reviewer_sees_what_a_trip_change_refunds_or_costs():
+    from airline_agents.guardrails.decision import Decision
+    from airline_agents.guardrails.facts import empty_facts
+    from airline_agents.guardrails.pipeline import approval_request
+
+    facts = empty_facts()
+    facts["reservations"]["ABC123"] = {
+        "cabin": "business",
+        "flights": [{"flight_number": "HAT001", "date": "2024-05-20", "price": 900}],
+        "passengers": [{"first_name": "Mia", "last_name": "Li"}] * 2,
+    }
+    args = {
+        "reservation_id": "ABC123",
+        "cabin": "economy",
+        "flights": [{"flight_number": "HAT001", "date": "2024-05-20"}],
+        "payment_id": "credit_card_1",
+    }
+    needs = Decision("NEEDS_APPROVAL", "RISK-IRREVERSIBLE", "A reviewer approves it.")
+
+    def card():
+        return approval_request("booking", "update_reservation_flights", args, needs, facts=facts)
+
+    assert card()["amount"] is None and "price difference is not known" in card()["reason"]
+    facts["flights"]["HAT001@2024-05-20"] = {"prices": {"economy": 200}}
+    assert card()["amount"] == 1400 and "refunds the customer $1,400" in card()["reason"]
+    facts["flights"]["HAT001@2024-05-20"] = {"prices": {"economy": 950}}
+    assert card()["amount"] == 100 and "costs the customer $100 more" in card()["reason"]

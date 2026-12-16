@@ -175,7 +175,7 @@ Size: **S** ≈ ½ day · **M** ≈ 1 day · **L** ≈ 2 days. See `plan.md` for
 - [x] **T-301** · Disruption scenarios dataset — synthetic `FLIGHT_CANCELLED` / long-delay events on the τ² DB with ground truth; BTS delay patterns (moved from MVP 2026-12-08)
 - [ ] **T-302** · ◐ code done, model runs deferred · Disruption agent — find affected passengers, rebook by priority rules in code, notify, escalate; hands off to Cancellations & Compensation (moved from MVP 2026-12-08)
 - [x] **T-501** · MCP server for the tool layer
-- [ ] **T-502** · Widen scenarios per agent; push pass^4 up
+- [ ] **T-502** · ◐ new scenarios done, model runs deferred · Widen scenarios per agent; push pass^4 up
 - [ ] **T-503** · Confidence-based auto-approval for low-risk irreversible actions (measure the trade-off)
 - [ ] **T-504** · Fine-tune a small router model; compare cost vs accuracy
 - **T-505** · ❌ Dropped 2026-12-15: a second business does not improve the airline agent

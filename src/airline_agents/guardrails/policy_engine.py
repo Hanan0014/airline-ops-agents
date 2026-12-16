@@ -21,6 +21,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
+from itertools import pairwise
 from typing import Any
 
 from airline_agents.guardrails.decision import ALLOW, Decision, block
@@ -175,6 +176,34 @@ def book_flights_available(action: Action, ctx: Context) -> Decision | None:
     return None
 
 
+def _broken_trip(trip: list[dict[str, Any]]) -> Decision | None:
+    """TRIP-01: each flight starts where the one before it landed, and not on an earlier day."""
+    for before, after in pairwise(trip):
+        if before["destination"] != after["origin"]:
+            return block(
+                "TRIP-01",
+                f"These flights do not connect: {before['flight_number']} lands in "
+                f"{before['destination']} but {after['flight_number']} leaves from "
+                f"{after['origin']}. A single flight cannot be dropped from a trip.",
+            )
+        if after["date"] < before["date"]:
+            return block(
+                "TRIP-01",
+                f"The flights are out of order: {after['flight_number']} on {after['date']} "
+                f"leaves before {before['flight_number']} on {before['date']}.",
+            )
+    return None
+
+
+def book_trip_connects(action: Action, ctx: Context) -> Decision | None:
+    trip = [
+        {**_flight(ctx, f["flight_number"], f["date"]), **f} for f in action.args.get("flights", [])
+    ]
+    if any("origin" not in f or "destination" not in f for f in trip):
+        return None  # not looked up: nothing to compare
+    return _broken_trip(trip)
+
+
 def book_passengers(action: Action, ctx: Context) -> Decision | None:
     pax = action.args.get("passengers", [])
     most = ctx.numbers.max_passengers
@@ -232,7 +261,7 @@ def _new_trip(action: Action, ctx: Context, res: dict[str, Any]) -> list[dict[st
         info = {**known.get(key, {}), **ctx.facts["flights"].get(key, {})}
         if "origin" not in info:
             return None
-        trip.append(info)
+        trip.append({**info, "date": f["date"], "flight_number": f["flight_number"]})
     return trip
 
 
@@ -277,6 +306,20 @@ def modify_route(action: Action, ctx: Context) -> Decision | None:
             f"A flight change must keep origin {res['origin']}, destination "
             f"{res['destination']} and trip type {res.get('flight_type')}.",
         )
+    return _broken_trip(trip)
+
+
+def modify_flown_flights(action: Action, ctx: Context) -> Decision | None:
+    """TRIP-02: a used flight stays in the trip; changing it would refund a flight taken."""
+    kept = {flight_key(f["flight_number"], f["date"]) for f in action.args.get("flights", [])}
+    for segment in _segments(_reservation(action, ctx), ctx):
+        number, date = segment["flight_number"], segment["date"]
+        if _flown(segment, ctx) and flight_key(number, date) not in kept:
+            return block(
+                "TRIP-02",
+                f"Flight {number} on {date} has already been flown, so it cannot be exchanged. "
+                "Keep it in the list and change only the flights still to come.",
+            )
     return None
 
 
@@ -456,6 +499,7 @@ RULES: dict[str, list[Rule]] = {
     "book_reservation": [
         lookup_user,
         book_flights_available,
+        book_trip_connects,
         book_passengers,
         book_payments,
         book_bags,
@@ -464,6 +508,7 @@ RULES: dict[str, list[Rule]] = {
         lookup_reservation,
         lookup_owner,
         modify_basic_economy,
+        modify_flown_flights,
         modify_route,
         modify_cabin_after_flown,
         modify_payment,

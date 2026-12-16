@@ -339,3 +339,20 @@ scenarios use 90 to 360 minutes, our own choice (`evals/scenarios/schema.md`).
   delay is.
 - **B.** Download the file in a browser from `transtats.bts.gov` (On-Time Performance, May 2024) into
   `data/`, then set `DELAYS` in `src/airline_agents/evals/scenarios.py` from it.
+
+---
+
+## 12. Large refunds from a downgrade
+
+**Status:** built 2026-12-17 with option A; say so if you prefer B.
+
+Refunds from a flight or cabin change were not counted until after they were paid, so the $5,000
+conversation limit could not stop them and the reviewer saw no amount. Now the amount is worked out
+first from the searched prices. What should happen above $5,000?
+
+| Option | Effect |
+|---|---|
+| **A. A person decides, with the amount in view (built)** | A group's downgrade can pass $5,000 honestly: τ² practice task 11 expects one of $5,244. |
+| B. Always refuse, as for cancellations | Stricter, but fails that correct request. |
+
+The daily limit (live system only) still refuses above its amount in both options.

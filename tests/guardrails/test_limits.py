@@ -17,6 +17,7 @@ from airline_agents.guardrails.limits import (
     LoopLimits,
     MoneyLimits,
     check_money,
+    fare_change,
     paid_out,
     payout_estimate,
     payout_from_result,
@@ -89,6 +90,53 @@ def test_cancel_payout_is_net_of_earlier_refunds():
     f = facts_with(refundable=430)
     f["reservations"]["ABC123"]["payment_history"].append({"payment_id": "c", "amount": -100})
     assert payout_estimate(CANCEL, f) == 330
+
+
+def downgrade(old_price, new_price, *, passengers=3):
+    facts = empty_facts()
+    facts["reservations"]["ABC123"] = {
+        "reservation_id": "ABC123",
+        "cabin": "business",
+        "flights": [{"flight_number": "HAT001", "date": "2024-05-20", "price": old_price}],
+        "passengers": [{}] * passengers,
+        "payment_history": [],
+    }
+    if new_price is not None:
+        facts["flights"]["HAT001@2024-05-20"] = {"prices": {"economy": new_price}}
+    flights = [{"flight_number": "HAT001", "date": "2024-05-20"}]
+    args = {"reservation_id": "ABC123", "cabin": "economy", "flights": flights}
+    return Action("update_reservation_flights", args), facts
+
+
+def test_fare_change_is_the_price_gap_for_every_passenger():
+    assert fare_change(*downgrade(900, 200)) == -2100
+    assert fare_change(*downgrade(100, 250)) == 450
+    assert fare_change(*downgrade(900, None)) is None  # not searched: the price is unknown
+
+
+def test_a_kept_flight_in_the_same_cabin_keeps_the_price_paid():
+    action, facts = downgrade(900, None)
+    action.args["cabin"] = "business"
+    assert fare_change(action, facts) == 0
+
+
+def test_a_trip_change_refund_counts_as_a_payout_and_a_charge_does_not():
+    assert payout_estimate(*downgrade(900, 200)) == 2100
+    assert payout_estimate(*downgrade(100, 250)) == 0
+
+
+def test_a_large_trip_change_refund_goes_to_a_person_not_a_dead_end():
+    """A legitimate downgrade for a group can pass $5,000 (τ² train task 11 expects one)."""
+    decision = check_money(*downgrade(3000, 200), MoneyLimits(100, 5000, 5000))
+    assert decision.outcome == "NEEDS_APPROVAL"
+    assert "LIM-02" in decision.rule_id and "$8,400" in decision.reason
+
+
+def test_the_daily_limit_still_stops_a_trip_change_refund():
+    decision = check_money(
+        *downgrade(3000, 200), MoneyLimits(100, 5000, 5000), ledger=InMemoryLedger()
+    )
+    assert decision.blocked and decision.rule_id == "LIM-03"
 
 
 def test_payout_from_result_counts_new_refund_entries():

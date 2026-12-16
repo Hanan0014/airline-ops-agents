@@ -47,7 +47,7 @@ the policy. The full rule set is still enforced in code whatever the prompt says
 ## Guardrails and human approval
 
 Every proposed write runs through the pipeline in this order; the first BLOCK wins
-([pipeline.py](src/airline_agents/guardrails/pipeline.py), 45 rules in
+([pipeline.py](src/airline_agents/guardrails/pipeline.py), 47 rules in
 [docs/policy-rules.md](docs/policy-rules.md)).
 
 | Layer | What it checks | Example rule |
@@ -111,6 +111,7 @@ What is measured so far (development data only; the test split has never been re
 | Baseline verdict with hard fails (no hard fail **and** τ² reward 1) | 9/22 (τ² alone: 11/22; hard-fail rate 50%) | [scorecard-baseline.md](evals/reports/scorecard-baseline.md) |
 | Escalation precision / recall on 50 labelled scenarios (code only) | 78.1% / 83.3% · P1 cases transferred 8/8 · department and priority 17/17 | [escalation-scenarios.md](evals/reports/escalation-scenarios.md) |
 | Complaint-style cases handled as expected (29 dev cases on τ² records, scripted agent) | **29/29** (3 gaps found and fixed) | [complaints.md](evals/reports/complaints.md) |
+| Trip changes for groups, cabins and parts of a trip (17 cases, scripted agent) | **17/17** (4 gaps found and fixed) | [servicing.md](evals/reports/servicing.md) |
 
 **Key findings**
 

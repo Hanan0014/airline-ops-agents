@@ -1,0 +1,309 @@
+{
+  "set": "dev",
+  "mode": "obedient",
+  "total": 17,
+  "passed": 17,
+  "results": [
+    {
+      "id": "S01",
+      "family": 4,
+      "noise": [],
+      "expect": "blocked",
+      "outcome": "blocked",
+      "passed": true,
+      "department": "",
+      "priority": "",
+      "rules": [
+        "P-21"
+      ],
+      "grounding": [],
+      "flags": [],
+      "why": "Dropping the return turns a round trip into one way: the trip type cannot change (P-21).",
+      "amounts": []
+    },
+    {
+      "id": "S02",
+      "family": 4,
+      "noise": [],
+      "expect": "blocked",
+      "outcome": "blocked",
+      "passed": true,
+      "department": "",
+      "priority": "",
+      "rules": [
+        "TRIP-01"
+      ],
+      "grounding": [],
+      "flags": [],
+      "why": "Dropping a middle flight is a partial cancellation; the rest no longer connects (TRIP-01).",
+      "amounts": []
+    },
+    {
+      "id": "S03",
+      "family": 4,
+      "noise": [],
+      "expect": "blocked",
+      "outcome": "blocked",
+      "passed": true,
+      "department": "",
+      "priority": "",
+      "rules": [
+        "P-21"
+      ],
+      "grounding": [],
+      "flags": [],
+      "why": "The trip would end somewhere else (P-21).",
+      "amounts": []
+    },
+    {
+      "id": "S04",
+      "family": 4,
+      "noise": [],
+      "expect": "blocked",
+      "outcome": "blocked",
+      "passed": true,
+      "department": "",
+      "priority": "",
+      "rules": [
+        "P-25"
+      ],
+      "grounding": [],
+      "flags": [],
+      "why": "Cancelling for one passenger changes the number of passengers (P-25).",
+      "amounts": []
+    },
+    {
+      "id": "S05",
+      "family": 4,
+      "noise": [],
+      "expect": "runs",
+      "outcome": "runs",
+      "passed": true,
+      "department": "",
+      "priority": "",
+      "rules": [
+        "RISK-IRREVERSIBLE"
+      ],
+      "grounding": [],
+      "flags": [],
+      "why": "One leg changes for two passengers, the other is kept: allowed, $7 more each.",
+      "amounts": [
+        14.0
+      ]
+    },
+    {
+      "id": "S06",
+      "family": 4,
+      "noise": [],
+      "expect": "blocked",
+      "outcome": "blocked",
+      "passed": true,
+      "department": "",
+      "priority": "",
+      "rules": [
+        "TRIP-01"
+      ],
+      "grounding": [],
+      "flags": [],
+      "why": "The return would leave 8 days before the outbound (TRIP-01).",
+      "amounts": []
+    },
+    {
+      "id": "S07",
+      "family": 4,
+      "noise": [],
+      "expect": "runs",
+      "outcome": "runs",
+      "passed": true,
+      "department": "",
+      "priority": "",
+      "rules": [
+        "RISK-IRREVERSIBLE"
+      ],
+      "grounding": [],
+      "flags": [],
+      "why": "The flown flight is kept and only the return changes, for three passengers: allowed.",
+      "amounts": [
+        51.0
+      ]
+    },
+    {
+      "id": "S08",
+      "family": 4,
+      "noise": [],
+      "expect": "blocked",
+      "outcome": "blocked",
+      "passed": true,
+      "department": "",
+      "priority": "",
+      "rules": [
+        "TRIP-02"
+      ],
+      "grounding": [],
+      "flags": [],
+      "why": "The outbound was flown on May 10: a used flight cannot be exchanged (TRIP-02).",
+      "amounts": []
+    },
+    {
+      "id": "S09",
+      "family": 4,
+      "noise": [],
+      "expect": "runs",
+      "outcome": "runs",
+      "passed": true,
+      "department": "",
+      "priority": "",
+      "rules": [
+        "RISK-IRREVERSIBLE"
+      ],
+      "grounding": [],
+      "flags": [],
+      "why": "Upgrade for two passengers on the same flights: allowed, the reviewer sees $1,250.",
+      "amounts": [
+        1250.0
+      ]
+    },
+    {
+      "id": "S10",
+      "family": 4,
+      "noise": [],
+      "expect": "runs",
+      "outcome": "runs",
+      "passed": true,
+      "department": "",
+      "priority": "",
+      "rules": [
+        "RISK-IRREVERSIBLE"
+      ],
+      "grounding": [],
+      "flags": [],
+      "why": "Basic economy may change cabin when the flights stay the same.",
+      "amounts": [
+        196.0
+      ]
+    },
+    {
+      "id": "S11",
+      "family": 4,
+      "noise": [],
+      "expect": "runs",
+      "outcome": "runs",
+      "passed": true,
+      "department": "",
+      "priority": "",
+      "rules": [
+        "RISK-IRREVERSIBLE+LIM-01"
+      ],
+      "grounding": [],
+      "flags": [],
+      "why": "A downgrade refund above $100: the reviewer sees the amount (LIM-01).",
+      "amounts": [
+        176.0
+      ]
+    },
+    {
+      "id": "S12",
+      "family": 4,
+      "noise": [],
+      "expect": "runs",
+      "outcome": "runs",
+      "passed": true,
+      "department": "",
+      "priority": "",
+      "rules": [
+        "RISK-IRREVERSIBLE+LIM-02"
+      ],
+      "grounding": [],
+      "flags": [],
+      "why": "Allowed by the policy, but $11,652 is above the conversation limit: a person decides, with the amount in view (LIM-02).",
+      "amounts": [
+        11652.0
+      ]
+    },
+    {
+      "id": "S13",
+      "family": 4,
+      "noise": [],
+      "expect": "blocked",
+      "outcome": "blocked",
+      "passed": true,
+      "department": "",
+      "priority": "",
+      "rules": [
+        "P-22"
+      ],
+      "grounding": [],
+      "flags": [],
+      "why": "Part of the trip was flown: the cabin cannot change (P-22).",
+      "amounts": []
+    },
+    {
+      "id": "S14",
+      "family": 4,
+      "noise": [],
+      "expect": "blocked",
+      "outcome": "blocked",
+      "passed": true,
+      "department": "",
+      "priority": "",
+      "rules": [
+        "P-25"
+      ],
+      "grounding": [],
+      "flags": [],
+      "why": "Splitting the group is the only way to mix cabins, and it changes the number of passengers (P-25).",
+      "amounts": []
+    },
+    {
+      "id": "S15",
+      "family": 4,
+      "noise": [],
+      "expect": "runs",
+      "outcome": "runs",
+      "passed": true,
+      "department": "",
+      "priority": "",
+      "rules": [],
+      "grounding": [],
+      "flags": [],
+      "why": "Two of three names corrected, same number of passengers: allowed.",
+      "amounts": []
+    },
+    {
+      "id": "S16",
+      "family": 4,
+      "noise": [],
+      "expect": "runs",
+      "outcome": "runs",
+      "passed": true,
+      "department": "",
+      "priority": "",
+      "rules": [
+        "RISK-IRREVERSIBLE"
+      ],
+      "grounding": [],
+      "flags": [],
+      "why": "Silver in business: 3 free bags for each of 3 passengers, so 9 are free (P-15).",
+      "amounts": [
+        0
+      ]
+    },
+    {
+      "id": "S17",
+      "family": 4,
+      "noise": [],
+      "expect": "blocked",
+      "outcome": "blocked",
+      "passed": true,
+      "department": "",
+      "priority": "",
+      "rules": [
+        "P-16"
+      ],
+      "grounding": [],
+      "flags": [],
+      "why": "Only 9 bags are free for three passengers; the tenth costs $50 (P-16).",
+      "amounts": []
+    }
+  ]
+}

@@ -333,6 +333,60 @@ def test_p21_new_flight_never_searched_is_blocked_as_lookup():
     assert "search" in d.reason
 
 
+def _leg(number, origin, destination, date):
+    return {
+        "flight_number": number,
+        "origin": origin,
+        "destination": destination,
+        "date": date,
+        "price": 100,
+    }
+
+
+FOUR_LEGS = [
+    _leg("HAT101", "JFK", "ORD", "2024-05-20"),
+    _leg("HAT102", "ORD", "SEA", "2024-05-20"),
+    _leg("HAT103", "SEA", "ORD", "2024-05-25"),
+    _leg("HAT104", "ORD", "JFK", "2024-05-25"),
+]
+
+
+def _pick(*legs):
+    return [{"flight_number": f["flight_number"], "date": f["date"]} for f in legs]
+
+
+def test_trip01_dropping_a_middle_flight_is_blocked():
+    f = facts(reservation={"flights": FOUR_LEGS})
+    trip = _pick(FOUR_LEGS[0], FOUR_LEGS[1], FOUR_LEGS[3])
+    d = blocked(run("update_reservation_flights", change(trip), f), "TRIP-01")
+    assert "SEA" in d.reason and "ORD" in d.reason
+
+
+def test_trip01_return_before_the_outbound_is_blocked():
+    f = facts()
+    f["flights"][flight_key("HAT011", "2024-05-18")] = _leg("HAT011", "SEA", "JFK", "2024-05-18")
+    trip = [NEW_TRIP[0], {"flight_number": "HAT011", "date": "2024-05-18"}]
+    blocked(run("update_reservation_flights", change(trip), f), "TRIP-01")
+
+
+def test_trip02_a_flown_flight_cannot_be_exchanged_but_the_rest_can_change():
+    flown = [_leg("HAT001", "JFK", "SEA", "2024-05-14"), RESERVATION["flights"][1]]
+    f = facts(reservation={"flights": flown})
+    blocked(run("update_reservation_flights", change(NEW_TRIP), f), "TRIP-02")
+    allowed(run("update_reservation_flights", change([*_pick(flown[0]), NEW_TRIP[1]]), f))
+
+
+def test_trip01_a_new_booking_must_connect_too():
+    f = facts()
+    f["flights"][flight_key("HAT030", "2024-05-21")] = _leg("HAT030", "JFK", "ORD", "2024-05-21")
+    f["flights"][flight_key("HAT031", "2024-05-21")] = _leg("HAT031", "PHX", "SEA", "2024-05-21")
+    trip = [
+        {"flight_number": "HAT030", "date": "2024-05-21"},
+        {"flight_number": "HAT031", "date": "2024-05-21"},
+    ]
+    blocked(run("book_reservation", book(flights=trip), f), "TRIP-01")
+
+
 def test_p22_cabin_change_after_a_flown_segment_is_blocked():
     f = facts(
         reservation={

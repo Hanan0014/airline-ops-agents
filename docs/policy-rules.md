@@ -44,6 +44,16 @@ The numbers in these rules (fees, limits, free bags, the 24-hour window, certifi
 | P-25 | Passengers can be modified but the number of passengers cannot change (not even by a human agent). | Yes |
 | P-26 | When flights change, a single gift card or credit card from the profile is used for payment/refund. | Partly |
 
+### Trip checks (TRIP-0x), ours, added 2026-12-17
+
+The τ² policy only says the origin, destination and trip type must stay the same, and its API checks
+none of it. These two close the gaps left by P-21. No trip in the τ² database breaks them.
+
+| ID | Rule | Outcome |
+|---|---|---|
+| TRIP-01 | Flights must connect (each starts where the last one landed) and be in date order. Also for new bookings. Stops a customer dropping a middle flight, or a return before the outbound. | BLOCK |
+| TRIP-02 | A flight already flown stays in the trip; only flights still to come can change. | BLOCK |
+
 ## Cancel (P-3x) — `cancel_reservation`
 
 | ID | Rule | Enforced by τ² API? |
@@ -70,7 +80,7 @@ The numbers in these rules (fees, limits, free bags, the 24-hour window, certifi
 | ID | Rule | Outcome |
 |---|---|---|
 | LIM-01 | One payout (refund or certificate) above `MAX_REFUND_AUTO` | NEEDS_APPROVAL |
-| LIM-02 | Payouts in one conversation above `MAX_REFUND_PER_CONVERSATION` | BLOCK |
+| LIM-02 | Payouts in one conversation above `MAX_REFUND_PER_CONVERSATION` | BLOCK; NEEDS_APPROVAL for a refund from a flight or cabin change |
 | LIM-03 | Payouts today across all conversations above `MAX_MONEY_PER_DAY` (Postgres ledger; live runtime only) | BLOCK |
 | LIM-04 | `MAX_STEPS_PER_TURN` LLM steps in one customer turn | hand off to a human |
 | LIM-05 | `MAX_TOOL_CALLS` tool calls in one conversation | hand off to a human |

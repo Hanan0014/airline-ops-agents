@@ -23,7 +23,7 @@ from airline_agents.guardrails.decision import Decision
 from airline_agents.guardrails.escalation_rules import priority
 from airline_agents.guardrails.facts import Facts, empty_facts
 from airline_agents.guardrails.fraud import check_fraud
-from airline_agents.guardrails.limits import MoneyLedger, MoneyLimits, check_money
+from airline_agents.guardrails.limits import MoneyLedger, MoneyLimits, check_money, fare_change
 from airline_agents.guardrails.payments import check_payment
 from airline_agents.guardrails.policy_engine import Action, Context, amount_usd, check
 from airline_agents.tools.registry import is_irreversible
@@ -142,6 +142,17 @@ ALTERNATIVES = {
 }
 
 
+def _fare_sentence(change: float | None) -> str:
+    if change is None:
+        return "The price difference is not known: these flights were not searched in this cabin."
+    if change == 0:
+        return "The price does not change."
+    money = f"${abs(change):,.2f}".removesuffix(".00")
+    if change < 0:
+        return f"This refunds the customer {money}."
+    return f"This costs the customer {money} more."
+
+
 def approval_request(
     agent: str,
     tool: str,
@@ -156,7 +167,11 @@ def approval_request(
     gave the customer, what they can do, and the conversation's priority (T-612). `call_id` ties
     a stored approval to this pause."""
     facts = facts or empty_facts()
-    amount = amount_usd(Action(tool, args), Context(facts=facts))
+    amount, reason = amount_usd(Action(tool, args), Context(facts=facts)), decision.reason
+    if tool == "update_reservation_flights":
+        change = fare_change(Action(tool, args), facts)
+        amount = None if change is None else abs(change)
+        reason = f"{reason} {_fare_sentence(change)}"
     people = args.get("passengers")
     if people is None:
         reservation = (facts.get("reservations") or {}).get(args.get("reservation_id")) or {}
@@ -186,7 +201,7 @@ def approval_request(
         "tool": tool,
         "args": args,
         "rule_id": decision.rule_id,
-        "reason": decision.reason,
+        "reason": reason,
         "amount": amount,
         "passengers": [
             f"{p.get('first_name', '')} {p.get('last_name', '')}".strip() for p in people
