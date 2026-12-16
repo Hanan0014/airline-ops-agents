@@ -179,7 +179,7 @@ Size: **S** ≈ ½ day · **M** ≈ 1 day · **L** ≈ 2 days. See `plan.md` for
 - [ ] **T-503** · ◐ built and measured, off until real approvals · Confidence-based auto-approval for low-risk irreversible actions (measure the trade-off)
 - [x] **T-504** · Small router model compared with the LLM coordinator; the LLM stays (decision 009)
 - **T-505** · ❌ Dropped 2026-12-15: a second business does not improve the airline agent
-- [ ] **T-506** · Blog post / write-up
+- [ ] **T-506** · ◐ draft written, waits for the final scores · Blog post / write-up
 - [ ] **T-607** · ◐ code done, model runs deferred · Our own τ² tasks from complaints (4-turn angry, multi-issue customers), loaded in-process
 - [x] **T-608** · Policy-change probes: one versioned config for engine + prompt; drift test
 - [x] **T-609** · Simulated-customer error audit (`user_sim_error` category)
