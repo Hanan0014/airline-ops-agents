@@ -100,7 +100,9 @@ That run is frozen: the commit must be tagged `final-eval`, and each experiment 
 split once (`evals/final_eval.py`). **It has not run yet.** It is waiting for a local model (Ollama)
 so it costs nothing. The table will go in [evals/reports/results.md](evals/reports/) and here.
 
-What is measured so far (development data only; the test split has never been read):
+What is measured so far (development data only). Nothing has been run on or tuned to the test split,
+but parts of 5 of its 20 tasks were seen by accident: task 2, and the opening messages of tasks 8, 16,
+18 and 19 ([plan](plan.md)). They will be named next to the final scores.
 
 | Measure | Result | Source |
 |---|---|---|
@@ -113,6 +115,7 @@ What is measured so far (development data only; the test split has never been re
 | Baseline verdict with hard fails (no hard fail **and** τ² reward 1) | 9/22 (τ² alone: 11/22; hard-fail rate 50%) | [scorecard-baseline.md](evals/reports/scorecard-baseline.md) |
 | Escalation precision / recall on 50 labelled scenarios (code only) | 78.1% / 83.3% · P1 cases transferred 8/8 · department and priority 17/17 | [escalation-scenarios.md](evals/reports/escalation-scenarios.md) |
 | Complaint-style cases handled as expected (29 dev cases on τ² records, scripted agent) | **29/29** (3 gaps found and fixed) | [complaints.md](evals/reports/complaints.md) |
+| First messages sent to the right specialist (65 messages, Gemini 3.5 Flash-Lite) | **61/65** (the other 4 got a question back, none a wrong specialist) | [routing.md](evals/reports/routing.md) |
 | Trip changes for groups, cabins and parts of a trip (17 cases, scripted agent) | **17/17** (4 gaps found and fixed) | [servicing.md](evals/reports/servicing.md) |
 
 **Key findings**
