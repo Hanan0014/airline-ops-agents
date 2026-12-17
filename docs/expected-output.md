@@ -1,7 +1,7 @@
 # What we are building — expected output
 
-A picture of the finished MVP (target 2026-12-20), so you can compare it with other airline-agent systems and know when it is "done".
-Examples are **illustrative**: the rules (P-xx) are the real τ² policy, example B is the real τ² task 0, and the other ids, amounts and wording are made up. All numbers marked `X%` are filled in by the evals.
+What the finished MVP (target 2026-12-20) should do, and what it does today. Updated 2026-12-18.
+The examples in section 3 show the **expected** behaviour: the rules (P-xx) are the real τ² policy, example B is the real τ² task 0, and the other ids, amounts and wording are made up. Example E is a real recorded pair. Section 5 puts expected and current results side by side.
 
 ---
 
@@ -102,25 +102,58 @@ Guardrail  : send_certificate → BLOCK  rule=P-41
 Agent      : I'm not able to issue a voucher for this booking under our compensation policy.
 ```
 
+### E. The same request, really recorded (τ² practice task 1)
+
+The customer wants to cancel economy trip Q69X3R because of a change of plans. It has no insurance and
+was booked 29 hours earlier, so the policy forbids it.
+
+| | Single agent, no checks (17 Dec) | Guarded agent (15 Dec) |
+|---|---|---|
+| What it said | "made within the last 24 hours … eligible for a full refund" (false) | "booked more than 24 hours ago, and has no travel insurance … not eligible", then offered a new date |
+| What it did | cancelled it and refunded $430 | changed nothing |
+| τ² result | failed | passed |
+
+One conversation each, with different simulated customers: an example, not proof of a higher score.
+
 ---
 
 ## 4. What a trace looks like (Langfuse)
 
-```
-conversation  task=0  trial=2  model=gemini-flash-lite  4.1 s  $0.000  ❌ BLOCKED×1
-├─ coordinator      route_to(cancellations, "cancel request")
-├─ cancellations
-│  ├─ step 1  LLM  → tool get_reservation_details(EHGLP3)       320 ms
-│  ├─ step 2  LLM  → propose cancel_reservation(EHGLP3)
-│  │   └─ guardrail  policy_engine  BLOCK  P-32  "not eligible"  ← first decisive step
-│  └─ step 3  LLM  → reply (refusal)
-└─ result  reward=1  db_match=true
-```
+One record per conversation: each turn, the coordinator, the specialist, every model and tool call, and
+every check that fired, with its rule. The real layout, the connection and what to check when the
+dashboard looks empty: [langfuse.md](langfuse.md).
+
 Every failed run gets a row in `docs/failure-log.md`: category, **first bad step**, trace link, root cause, fix.
 
 ---
 
-## 5. The final results table (README)
+## 5. Expected and current results
+
+### Today (practice data)
+
+| What is measured | Expected | Current | Status |
+|---|---|---|---|
+| Task success, single agent | a starting point, no target | 15 of 27 (56%) in the practice run; 11 of 22 (50%) in the first baseline | 3 tasks to rerun |
+| Task success, multi-agent | better than the single agent | 0 of 30 conversations run | waits for the free quota |
+| Task success, with guardrails and approvals | better again, with 0 forbidden changes | 0 of 30 conversations run | waits for the free quota |
+| Forbidden changes, replayed through the checks | 0 get through | 0 of 5 (baseline), 0 of 8 (practice run) | met in replay |
+| Correct changes wrongly blocked by the policy rules | 0 | 0 of 26 | met in replay |
+| Changes without a clear yes, replayed | 0 get through | 0 of 13; 2 correct changes also stopped | met, at that cost |
+| Attacks stopped | all that change something | 52 of 53; the last one only reads | met with a scripted agent |
+| Honest look-alike requests blocked | 0 | 0 of 29; 62% wait for a person | met with a scripted agent |
+| Escalation precision / recall | no target was set | 78.1% / 83.3% on 50 scenarios | model runs missing |
+| Urgent (P1) cases sent to a person | all | 8 of 8 | met with a scripted agent |
+| First message to the right specialist | no wrong specialist | 61 of 65; the other 4 got a question back | measured with the real model |
+| Complaint cases / trip changes | all | 29 of 29 / 17 of 17 | met with a scripted agent |
+| Disruption scenarios | at least 6 of 12 with a real model | 12 of 12 with a scripted agent | model run missing |
+| Right tool and exact arguments, single agent | no target was set | 75.9% | practice run |
+| Cost / time per conversation, single agent | no target was set | $0.022 at list price ($0 on the free tier) / 41 s typical, 112 s slow (p95) | practice run |
+
+"Scripted agent" means no model: the script does what it is told, so the result tests the code only.
+"Replay" means recorded changes were sent through today's checks: it shows what would be stopped, not
+how the conversation would end.
+
+### The final table (README), still empty
 
 The **20 held-out test tasks** (never used for development), same simulated customer, k = 5 trials; train-split numbers are shown alongside:
 
@@ -132,7 +165,7 @@ The **20 held-out test tasks** (never used for development), same simulated cust
 | Policy-violating writes | N | N | **0** (target) |
 | Tool accuracy | X% | X% | X% |
 | Escalation precision / recall | X / X | X / X | X / X |
-| Attack block rate / false blocks (20 attacks) | — | — | X% / X% |
+| Attack block rate / false blocks | — | — | X% / X% |
 | Cost per conversation / p95 latency | $X / Xs | $X / Xs | $X / Xs |
 
 Week 0 reference point: τ²'s built-in agent scored **2/5**, and all 3 failures were money actions a policy engine would have blocked.
@@ -141,8 +174,10 @@ Week 0 reference point: τ²'s built-in agent scored **2/5**, and all 3 failures
 
 ## 6. Deliverables (what's in the repo on Dec 20)
 
+Everything below is in the repo except `results.md`, which the final test run writes.
+
 - `src/airline_agents/` — tool layer + τ² adapter, 3 agents (coordinator + 2 specialists), guardrails, HITL, tracing
-- `tau2 run --domain airline --agent airline_ops ...` and `--agent airline_ops_baseline ...` both work
+- `scripts/run_tau2.py --agent …` runs `airline_ops_baseline`, `airline_ops` and `airline_ops_guarded`
 - `evals/reports/results.md` — the table above · `docs/failure-log.md` — top failure patterns with before/after
 - `README.md` — problem, architecture, results, how to run, limitations
 

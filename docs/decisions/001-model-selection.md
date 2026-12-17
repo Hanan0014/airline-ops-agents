@@ -23,6 +23,10 @@
 
 All settings are `.env` only (`DEV_MODEL`, `USER_SIM_MODEL`, `EVAL_MODEL`, temperature 0) via `airline_agents/config.py`.
 
+**Changed 2026-12-17:** Google's free `gemma-4-31b-it` was overloaded for over 12 hours, so the practice
+runs use `gemini/gemini-3.1-flash-lite` as the simulated customer, for all three versions. The 22
+earlier conversations used Gemma and are not mixed in.
+
 ## Availability check (2026-12-08, one tool-calling request each)
 
 | Model | Result |

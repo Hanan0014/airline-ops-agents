@@ -229,6 +229,7 @@ Approval rate · override (edit/reject) rate · time-to-decision · **missed esc
 - Dashboards: success rate per scenario, cost and latency per conversation, steps per task, most-failing tools.
 - **Bottleneck analysis:** break each conversation down by step — time, tokens and cost per LLM call, tool call, guardrail check and approval wait — to find which step dominates (e.g. long search loops, repeated lookups, waiting on approval).
 - **Mid-run failure localisation:** for every failed run, find the *first bad step* in the trace (the point where the run went wrong, not where it ended) and record it in the failure log.
+- How it is connected and where to look: [`docs/langfuse.md`](docs/langfuse.md).
 - **`docs/failure-log.md`** — every failed eval run is classified:
   - wrong tool · wrong arguments · skipped verification · policy violation · hallucinated fact · gave up early · looped · bad handoff · over-escalation · under-escalation
   - For each: trace link, root cause, fix, and whether the fix improved the metric.
@@ -299,7 +300,7 @@ Full explanation (what each tool is, how it is used, alternatives, why chosen): 
 - **LangGraph** (agents, interrupts, checkpoints) · **FastAPI** (approval API, event intake)
 - **PostgreSQL** (checkpoints, approvals, idempotency keys, audit log) via **Docker Compose**
 - **Langfuse** (tracing) · **pytest** (tests) · **ruff** (lint)
-- **LLMs (free):** agents `gemini-3.5-flash-lite`, simulated customer `gemma-4-31b-it`, substring scorer (no judge model); local Ollama later — rationale in `docs/decisions/001-model-selection.md`
+- **LLMs (free):** agents `gemini-3.5-flash-lite`, simulated customer `gemini-3.1-flash-lite` (until 2026-12-17 `gemma-4-31b-it`), substring scorer (no judge model); local Ollama later — rationale in `docs/decisions/001-model-selection.md`
 - **Telegram bot** for approval cards (stretch) · **GitHub Actions** for tests + a small eval smoke test
 
 ---

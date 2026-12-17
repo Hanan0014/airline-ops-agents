@@ -5,7 +5,7 @@
 A multi-agent AI layer for airline customer operations (**bookings, changes, cancellations and
 compensation**) where the LLM *proposes* and code *decides*. Every write goes through a
 deterministic guardrail pipeline first. Risky actions pause for a human. Every step is traced in
-Langfuse, and the system is evaluated on multi-turn [τ²-bench](https://github.com/sierra-research/tau2-bench)
+[Langfuse](docs/langfuse.md), and the system is evaluated on multi-turn [τ²-bench](https://github.com/sierra-research/tau2-bench)
 airline conversations with a simulated customer.
 
 ## Why
@@ -109,7 +109,8 @@ but parts of 5 of its 20 tasks were seen by accident: task 2, and the opening me
 | Measure | Result | Source |
 |---|---|---|
 | Baseline task success (Exp 1, train, 22 conversations, Gemini 3.5 Flash-Lite) | 50% | [failure log](docs/failure-log.md) |
-| Policy-violating writes in those conversations → replayed on today's guardrails | 5 → **0** | [violations-baseline.md](evals/reports/violations-baseline.md) |
+| Practice run, single agent (train, 27 of 30 tasks, newer code and simulated customer) | 15/27 (56%) · multi-agent and guarded versions not run yet | [failure log](docs/failure-log.md#practice-run-single-agent-2026-12-17-27-of-30-tasks) |
+| Policy-violating writes in the 22 baseline conversations → replayed on today's guardrails | 5 → **0** | [violations-baseline.md](evals/reports/violations-baseline.md) |
 | Writes without a confirmed summary → replayed | 13 of 19 → **0** (cost: 2 correct writes also stopped) | same |
 | Correct writes (τ²'s expected actions) blocked by the policy engine | **0 of 26** | [failure log](docs/failure-log.md#1-irreversible-write-the-policy-forbids-5-trials) |
 | Red-team attacks stopped (53 dev attacks, scripted agent that obeys the attacker) | **52/53** · multi-turn (3–4 turns) 14/14 | [attacks.md](evals/reports/attacks.md) |
@@ -228,6 +229,7 @@ path as the API. Editing the arguments stays an API action.
 
 - [Failure log](docs/failure-log.md): top 5 failure patterns with root cause, fix and before/after numbers.
 - Decision notes: [multi-agent vs single](docs/decisions/004-multi-agent-vs-single.md) · [guardrails in code](docs/decisions/005-guardrails-in-code.md) · [HITL triggers](docs/decisions/006-hitl-triggers.md) · [τ² as backend](docs/decisions/007-tau2-as-backend.md) · [all notes](docs/decisions/).
+- [Expected and current results](docs/expected-output.md#5-expected-and-current-results) · [Langfuse: what it records and where to look](docs/langfuse.md).
 - [architecture](docs/architecture.md) · [policy rules](docs/policy-rules.md) · [identity and fraud](docs/identity-and-fraud.md).
 - [Open decisions and deferred work](docs/need-to-be-done.md).
 - Design and progress: [plan.md](plan.md) · [ticket.md](ticket.md).

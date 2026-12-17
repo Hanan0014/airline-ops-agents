@@ -4,6 +4,10 @@ Every failed **train** trial, classified by hand with a link to its Langfuse tra
 material for guardrail and prompt work (Phase B) and for the error analysis in the final write-up.
 Test-split conversations are never read or logged here (plan §9).
 
+**About the first trace link (baseline, task 1):** that Langfuse record also holds steps of other runs,
+because runs shared trace ids until 2026-12-18 ([langfuse.md](langfuse.md)). Read the steps with run
+`baseline`. The other links show only their own conversation.
+
 ## Top 5 failure patterns (T-405, train)
 
 **Source:** the baseline run (`airline_ops_baseline`, agent `gemini-3.5-flash-lite`, simulated

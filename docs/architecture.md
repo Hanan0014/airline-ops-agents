@@ -144,7 +144,8 @@ checked in the specialist before it calls the LLM. A plan (`submit_plan`, T-305)
 3 and 5–11 on every step against the simulated state of the earlier steps, before anything is
 written; the confirmation gate still runs on each real write.
 
-Every check emits a Langfuse span and an audit-log row with rule id and reason (T-208).
+Every check emits a Langfuse span and an audit-log row with rule id and reason (T-208). See
+[langfuse.md](langfuse.md) for what a recorded conversation looks like.
 
 ### Which trip, and a new date instead of cancelling (guarded graph)
 

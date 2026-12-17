@@ -118,7 +118,7 @@ graph.invoke(Command(resume={"decision": "approve"}), config={"configurable": {"
 Full reasoning in [decisions/001-model-selection.md](decisions/001-model-selection.md).
 
 - **Agents:** `gemini-3.5-flash-lite` — free, tool calling works, versioned name so it doesn't silently change.
-- **Simulated customer:** `gemma-4-31b-it` — separate free quota; open-weights family.
+- **Simulated customer:** `gemini-3.1-flash-lite` since 2026-12-17, with its own free quota. Before that `gemma-4-31b-it`, which was overloaded.
 - **Ollama** (new laptop): runs open models locally behind an HTTP API; LiteLLM talks to it with `ollama_chat/...`. Alternatives: llama.cpp (lower level), LM Studio (desktop app), vLLM (GPU server, heavier). Ollama is the simplest to install and LiteLLM supports it directly.
 
 ---
@@ -145,7 +145,7 @@ Full reasoning in [decisions/001-model-selection.md](decisions/001-model-selecti
 
 **What it is:** an open-source LLM observability platform. Every conversation becomes a **trace** made of nested **spans** (LLM calls, tool calls, custom steps) with inputs, outputs, tokens, cost and latency; you can tag, filter and score traces.
 
-**How we use it:** one trace per conversation: `conversation → coordinator → specialist → step → LLM / tool / guardrail / approval`, tagged with task id, trial, split, model, cost and latency. Guardrail decisions are spans with the rule id, so a blocked action is visible with its reason. Cloud free tier, Japan region; tracing is a no-op when keys are missing (tests and CI).
+**How we use it:** one trace per conversation: `turn → coordinator → specialist → model call / tool / guardrail`, tagged with agent, task, trial and model, and with the rule ids when a check fired. Where to look, and what to do when the dashboard looks empty: [langfuse.md](langfuse.md). Guardrail decisions are spans with the rule id, so a blocked action is visible with its reason. Cloud free tier, Japan region; tracing is a no-op when keys are missing (tests and CI).
 
 | Alternative | What it is | Why not chosen |
 |---|---|---|

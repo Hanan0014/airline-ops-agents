@@ -28,8 +28,8 @@
 - **Own mock airline and scenarios:** full control, but no outside ground truth.
 - **τ²-bench retail or telecom:** no money-moving compensation rules, which this project is about.
   A second domain was dropped (2026-12-15): it does not improve the airline agent.
-- **Only hand-written scenarios:** used where τ² has no coverage (26 escalation scenarios, 39 + 17
-  attacks, 22 look-alikes), but they are not the headline.
+- **Only hand-written scenarios:** used where τ² has no coverage (50 escalation scenarios, 53 + 24
+  attacks, 29 look-alikes), but they are not the headline.
 
 ## Consequences
 - **τ²'s orchestrator runs the tools, not our graph.** The graph pauses on every tool call and the
@@ -53,5 +53,6 @@
   [003](003-tool-accuracy-matching.md)).
 - All 30 train customers verify through our identity checks, and no expected action is blocked by
   the identity or payment rules (T-209 replay).
-- Test-split discipline: no test task has been read or run during development. The log of test
+- Test-split discipline: no test task has been run during development. Parts of 5 were seen
+  by accident (task 2, and the opening messages of 8, 16, 18 and 19; see the plan). The log of test
   runs, `evals/reports/test-runs.log`, has never been created.

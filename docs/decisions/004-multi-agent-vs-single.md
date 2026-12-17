@@ -50,7 +50,11 @@
   [need-to-be-done §1](../need-to-be-done.md)). If the specialists do not beat the single agent,
   the results table says so. The guardrails (note [005](005-guardrails-in-code.md)) do not depend
   on this split.
+- **Practice runs started 2026-12-17** (30 train tasks, one conversation each): the single agent has 27
+  done, the multi-agent version has not started.
 - **Measured so far:**
+  - routing: 61 of 65 first messages to the right specialist, the other 4 got a question back
+    ([routing.md](../../evals/reports/routing.md));
   - the prompt and tool shares above;
   - 0 routing or handoff failures in the scripted tests;
   - failure patterns 4 and 5 are now addressed in the Booking prompt (`1087122`), which only one

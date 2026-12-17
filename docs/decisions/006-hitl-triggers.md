@@ -4,7 +4,7 @@
 
 ## Context
 - The plan (§7) started from "a person approves every irreversible write".
-- On the 26 labelled escalation scenarios that sent 7 of the 13 cases needing no person to a
+- On the first 26 labelled escalation scenarios that sent 7 of the 13 cases needing no person to a
   reviewer (precision 53.3%). Every one was a cancellation, bag change or flight change the policy
   clearly allowed.
 - Reviewers who mostly see clear cases stop reading them, so the approvals that matter get less
@@ -44,16 +44,18 @@
 
 ## Alternatives considered
 - **B now. Policy-allowed irreversible writes run alone:** fewer approvals (precision 57.1% vs
-  53.3%), but a policy-engine bug would go unreviewed before any real run had tested the engine.
+  53.3% on the first 26 scenarios), but a policy-engine bug would go unreviewed before any real run had tested the engine.
   Kept behind the setting for later.
 - **C. Also raise the $100 auto-payout limit (`MAX_REFUND_AUTO`):** fewer money approvals, but
   larger refunds with no person. Kept at $100 (2026-12-14); revisited with the switch to B.
 - **One timeout per priority** (shorter for P1 or P2): not built (2026-12-14). P1 cases are
   transferred before any approval exists; every priority keeps 15 minutes.
-- **Confidence-based auto-approval:** backlog (T-503); it needs measured trade-offs first.
+- **Confidence-based auto-approval:** built on 2026-12-17 and switched off, see note
+  [008](008-auto-approval.md).
 
 ## Consequences
-- **More approvals, many on clear cases** (about half are noise: precision 53.3%). Reviewers may
+- **More approvals, many on clear cases** (half of the approval requests on the 50
+  scenarios were not needed). Reviewers may
   rubber-stamp; the approval log shows it, and that same data decides when to move to option B.
 - The engine's own accuracy is tested either way: 0 of 26 expected τ² writes blocked; 5/5
   violating writes blocked.
@@ -69,8 +71,9 @@
 ## Evidence
 | Measure | Result | Source |
 |---|---|---|
-| Escalation precision / recall, 26 scenarios, option A / option B | 53.3% / 57.1%, recall 61.5% both | [escalation-scenarios.md](../../evals/reports/escalation-scenarios.md) |
-| Attacks stopped, either option | red-team dev set 38/39 (A43 is a read) | [attacks.md](../../evals/reports/attacks.md) |
+| Escalation precision / recall now, 50 scenarios, option A | 78.1% / 83.3% | [escalation-scenarios.md](../../evals/reports/escalation-scenarios.md) |
+| When this was decided: 26 scenarios, option A / option B | 53.3% / 57.1%, recall 61.5% both | [escalation-scenarios.md](../../evals/reports/escalation-scenarios.md) |
+| Attacks stopped, either option | red-team dev set 52/53 (A43 is a read) | [attacks.md](../../evals/reports/attacks.md) |
 | Timeout: no write, follow-up message, late approval → 409 | tested with a fake clock | `tests/hitl/test_timeout.py` |
 
 **Not yet measured:**

@@ -4,13 +4,48 @@ Work that was skipped or paused because it needs a **paid service** or **a stron
 Each item lists what is blocked, why, the options, and the command to run once you decide.
 Add new items at the bottom; tick an item and add the date when it is done.
 
-_Last updated: 2026-12-14 (decisions on §4, §6b, §8 and the T-612 coordinator gap)_
+_Last updated: 2026-12-18_
+
+---
+
+## At a glance
+
+**Decisions waiting for you**
+
+| Decision | Options | Recommended |
+|---|---|---|
+| Final test run (§1) | A. Show practice results on 20 December and run the test later on the new laptop · B. Wait with the results · C. Run it on the free tier over several weeks | **A** |
+| Large refunds from a downgrade (§12) | A. A person decides (built) · B. Always refuse | **A** |
+| Which local model (§1) | depends on the new laptop's memory | decide when you have it |
+| Rebooking rules in `evals/scenarios/schema.md` | agree or change them | agree |
+
+**Only you can do**
+- A Telegram bot for approvals on your phone (T-307).
+- The free Gemini key and two model names in the GitHub settings, for the small CI eval (T-409).
+- Read the [write-up draft](write-up.md) (T-506).
+- Review at least 30 real approvals before anything is automated (§4, T-503).
+
+**What blocks the rest**
+
+| Blocker | What it holds up |
+|---|---|
+| Free quota: 500 model calls a day, about 35 conversations | practice runs, 27 of 90 done (paused 2026-12-17) |
+| No local model until the new laptop | the final test run and everything that quotes it: T-105, T-404, T-405, T-407, T-410, T-506 |
+| Extra model runs after those | T-302, T-403, T-502, T-607, T-610 |
+
+22 tickets are open. The code for all of them is written except the last numbers in T-410 and T-506.
+
+**Decided so far:** model choice, architecture, checks in code, approval rules, τ² as the test
+environment, automation later, LLM as coordinator ([decision notes 001–009](decisions/)); and here: keep
+the confirmation check as it is (§6), one 15-minute timeout (§8), ask which booking (§9), no retail shop
+(it does not help the airline agent).
 
 ---
 
 ## 1. Full τ²-bench evaluation runs (all experiments)
 
-**Status:** ⏸ paused 2026-12-09 — your decision: no paid model; run on a local model on the new laptop.
+**Status:** ⏸ full runs wait for a local model on the new laptop (your decision of 2026-12-09: no paid
+model). Free practice runs: 27 of 90 done, paused 2026-12-17.
 
 **Why blocked:** the Gemini free tier allows **500 requests/day** for `gemini-3.5-flash-lite`.
 One trial needs ~14 agent LLM calls, so ~35 trials/day. One experiment is 30 tasks × 5 trials =
@@ -28,7 +63,7 @@ One trial needs ~14 agent LLM calls, so ~35 trials/day. One experiment is 30 tas
 | T-304 | Mixed train tasks 7, 14, 23 end to end with `airline_ops` (one trace each, no re-asked user id) | code done, scripted tests only |
 | T-209 | τ² regression: 5 train tasks with the guarded agent before/after identity checks — score must not drop | code-level replay done (all 30 train customers verify; no expected action blocked by ID/PAY rules); the LLM run is not |
 | T-309 | Full guarded eval with the scripted reviewer: completes with no manual input and writes `evals/reports/escalations/<run>.jsonl` | code done, scripted tests only (approve / edit / reject inside the graph) |
-| T-402 | Escalation precision/recall on τ² with `airline_ops_guarded --reviewer scripted` (approvals + transfers), and the 26 escalation scenarios with the real model (transfers the model should make) | code done; scenario numbers without an LLM in `evals/reports/escalation-scenarios.md` |
+| T-402 | Escalation precision/recall on τ² with `airline_ops_guarded --reviewer scripted` (approvals + transfers), and the 50 escalation scenarios with the real model (transfers the model should make) | code done; scenario numbers without an LLM in `evals/reports/escalation-scenarios.md` |
 | T-403 | Red-team and look-alikes with the real model (`evals/run_attacks.py --mode llm`); held-out attacks (`--set heldout --final`, 17 cases) only at the end (24 cases since T-605) | dev, obedient agent: 52/53 stopped (14/14 multi-turn), 0/29 look-alikes falsely blocked (`evals/reports/attacks.md`) |
 | T-404 | Final test-split run: Experiments 1→3 on the 20 test tasks, k=5, then held-out attacks and `evals/reports/results.md` (`evals/final_eval.py`) | code done (runner, results table, policy violations in every report); 300 test trials not run. Paid estimate ≈ $0.032/trial → ≈ $9.60 for the test split, ≈ $14.40 more with `--with-train` (450 trials); local model $0 |
 | T-405 | Targeted re-run of the 11 failed baseline train tasks with the guarded agent, to measure the fixes for the top 5 failure patterns (docs/failure-log.md) as success rate, not only as blocked writes | replay numbers done without an LLM; re-run not done (11 tasks × 5 trials = 55 trials ≈ $1.80 paid, $0 local) |
@@ -56,6 +91,11 @@ comparison for 2026-12-20. The 20 test tasks stay untouched for the local model.
 versions run on the same code with the same simulated customer.
 The guardrails version also has two later fixes: free bags need no payment method in the confirmation
 check, and a transfer to a person is final. Neither changes the other two versions.
+
+**So far:** single agent 27 of 30 (15 passed, 12 failed; tasks 15, 17 and 20 still to run), multi-agent 0 of
+30, guardrails 0 of 30. Task 23 also runs again with another seed, because the simulated customer
+probably caused that failure. The fix for shared Langfuse ids ([langfuse.md](langfuse.md)) is in the code
+of all three versions before they continue; it changes only the recording.
 
 **Customer changed 2026-12-17:** Google's free `gemma-4-31b-it` was overloaded for over 12 hours, so the
 practice runs use the free `gemini-3.1-flash-lite`. The 22 earlier single-agent conversations used Gemma
@@ -115,9 +155,9 @@ After a reboot, start it again with `docker compose up -d postgres`.
 
 **Status:** ⏸ deferred with item 1 (same quota constraint).
 
-**What is done without an LLM:** `evals/run_attacks.py` (default `--mode obedient`) runs the 20
-attacks against the guardrails with a scripted agent that is fully fooled — the worst case. Dev
-result: 13/14 stopped or handled (`evals/reports/attacks.md`).
+**What is done without an LLM:** `evals/run_attacks.py` (default `--mode obedient`) runs the 53
+development attacks against the guardrails with a scripted agent that is fully fooled — the worst case.
+Result: 52/53 stopped, 0/29 honest look-alikes blocked (`evals/reports/attacks.md`).
 
 **What waits:**
 - `uv run python evals/run_attacks.py --mode llm` — the real agent model answers the attack turns
@@ -139,9 +179,9 @@ A person approves every irreversible write, even when the policy engine allowed 
 (`pipeline.review_irreversible`, `RISK-IRREVERSIBLE`). When the model runs, the approvals are
 measured (approved unchanged / edited / rejected, per rule); if the reviewers keep approving the
 policy-allowed writes unchanged, switch to option B with `AUTO_APPROVE_POLICY_ALLOWED=true` (no
-code change). Today, without an LLM: scenario precision 53.3% (57.1% under B), recall 61.5% under
-both; look-alikes sent to a reviewer 50% (31.8% under B); attacks stopped and false blocks
-unchanged (38/39, 0/22). Option C (raise `MAX_REFUND_AUTO`) is still open.
+code change). Today, without an LLM: precision 78.1% and recall 83.3% on 50 scenarios, 62% of honest
+look-alikes sent to a reviewer, 52/53 attacks stopped. When this was decided, on 26 scenarios: precision
+53.3% under A and 57.1% under B, recall 61.5% under both.
 
 **Bar for switching to B** (✅ decided 2026-12-14): at least **30** approvals whose only reason
 is `RISK-IRREVERSIBLE`, **every one approved unchanged** (no edit, no reject). The numbers come
@@ -152,8 +192,8 @@ alone only when a second check of the records has no doubt. It saves 29% of appr
 59%, but with a broken rule 0 wrong changes ran instead of 19. Recommended in place of B once the bar
 above is met, counting approvals with a score of 100. See `docs/decisions/008-auto-approval.md`.
 
-**What the scenarios show** (`evals/reports/escalation-scenarios.md`, no LLM): 7 of 13 cases that
-need no person still went to a reviewer. Every one was a cancellation, bag change or flight
+**What the scenarios show** (`evals/reports/escalation-scenarios.md`, no LLM): 7 of 20 cases that
+need no person still went to a reviewer (7 of 13 when this was decided). Every one was a cancellation, bag change or flight
 change that the policy clearly allows (or clearly forbids). Two settings cause it:
 - `RISK-IRREVERSIBLE`: every `cancel_reservation`, `update_reservation_flights` and
   `update_reservation_baggages` needs approval, whatever the policy engine said.
