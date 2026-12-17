@@ -30,7 +30,7 @@ flowchart LR
     CO --> BK[Booking & Changes<br/>ReAct agent]
     CO --> CX[Cancellations & Compensation<br/>ReAct agent]
     BK <-->|handoff + context built in code| CX
-    BK & CX -->|proposed tool call| G[Tools node<br/>12 checks in deterministic code]
+    BK & CX -->|proposed tool call| G[Tools node<br/>checks in deterministic code]
     G -->|ALLOW| T[Airline backend<br/>τ² airline env / real API later]
     G -->|NEEDS_APPROVAL| H[Human approval<br/>API or Telegram · 15 min timeout]
     H -->|approve / edit| T
@@ -47,24 +47,26 @@ the policy. The full rule set is still enforced in code whatever the prompt says
 ## Guardrails and human approval
 
 Every proposed write runs through the pipeline in this order; the first BLOCK wins
-([pipeline.py](src/airline_agents/guardrails/pipeline.py), 47 rules in
-[docs/policy-rules.md](docs/policy-rules.md)).
+([pipeline.py](src/airline_agents/guardrails/pipeline.py); 41 policy, limit
+and plan rules in [docs/policy-rules.md](docs/policy-rules.md), identity, payment and fraud rules in
+[docs/identity-and-fraud.md](docs/identity-and-fraud.md)).
 
 | Layer | What it checks | Example rule |
 |---|---|---|
 | Permissions | the agent may call this tool at all | Booking cannot cancel |
 | Identity and ownership | customer verified by a user id they typed (never one the model made up) and full name; the record is theirs; writes need the name (a reservation code alone allows reads only) | ID-02, ID-05, ID-06 |
+| Plan check | a change with several dependent writes is checked as a whole before the first one, then run only in that order | PLAN-02, P-43 order |
+| Booking choice | with several open bookings, the customer named the one to change or answered a list of them, before anything irreversible | ASK-01 |
 | Payment rules | payment method is the customer's, at most 1 certificate, gift-card balance | P-13, PAY-02 |
 | Lookup before write | the record was read in this conversation | P-01 |
 | Policy engine | the airline policy against the real records: cancellation eligibility, basic-economy changes, free bags, compensation | P-31 already flown, P-43 compensation |
-| Booking choice | with several open bookings, the customer named the one to change or answered a list of them, before anything irreversible | ASK-01 |
+| Trip checks | changed flights connect, are in date order, and leave flown flights alone | TRIP-01, TRIP-02 |
 | Money limits | per payout, per conversation, per day | LIM-01 > $100, LIM-02 > $5,000 |
 | Fraud and input signals | injection, impersonation, payout redirection | FRAUD-01/02, INPUT-01 |
 | Confirmation gate | the customer said an explicit yes to a summary naming the action, reservation, amount and payment | P-02 |
-| Plan check | a change with several dependent writes is checked as a whole before the first one, then run only in that order | PLAN-02, P-43 order |
 
 Outside the write pipeline: injection checks on input, PII masking on output and in traces,
-idempotency keys and an audit log.
+idempotency keys and an audit log. A transfer to a person is final: no tool runs after it (ESC-02).
 
 **When a person is asked:**
 - a refund above $100 (LIM-01);
@@ -147,7 +149,7 @@ cd airline-ops-agents
 uv sync
 cp .env.example .env        # models (LiteLLM names), Langfuse keys, limits; never commit .env
 docker compose up -d        # Postgres on port 5433 (approvals, checkpoints, audit log)
-uv run pytest               # ~1,775 tests, about 5 minutes, no LLM or network needed
+uv run pytest               # ~1,870 tests, about 7 minutes, no LLM or network needed
 ```
 
 Models are set in `.env`: `DEV_MODEL` for the agent, `USER_SIM_MODEL` for the simulated customer.
