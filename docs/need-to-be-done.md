@@ -54,8 +54,8 @@ One trial needs ~14 agent LLM calls, so ~35 trials/day. One experiment is 30 tas
 three agent versions on the free Gemini tier, about 35 conversations a day. They give a rough
 comparison for 2026-12-20. The 20 test tasks stay untouched for the local model. All three
 versions run on the same code with the same simulated customer.
-The guardrails version also has one later fix (free bags need no payment method in the confirmation
-check); the other two versions do not use that check.
+The guardrails version also has two later fixes: free bags need no payment method in the confirmation
+check, and a transfer to a person is final. Neither changes the other two versions.
 
 **Customer changed 2026-12-17:** Google's free `gemma-4-31b-it` was overloaded for over 12 hours, so the
 practice runs use the free `gemini-3.1-flash-lite`. The 22 earlier single-agent conversations used Gemma
