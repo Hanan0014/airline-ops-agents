@@ -14,8 +14,6 @@ _Last updated: 2026-12-18_
 
 | Decision | Options | Recommended |
 |---|---|---|
-| Final test run (§1) | A. Show practice results on 20 December and run the test later on the new laptop · B. Wait with the results · C. Run it on the free tier over several weeks | **A** |
-| Large refunds from a downgrade (§12) | A. A person decides (built) · B. Always refuse | **A** |
 | Which local model (§1) | depends on the new laptop's memory | decide when you have it |
 | Rebooking rules in `evals/scenarios/schema.md` | agree or change them | agree |
 
@@ -29,13 +27,16 @@ _Last updated: 2026-12-18_
 
 | Blocker | What it holds up |
 |---|---|
-| Free quota: 500 model calls a day, about 35 conversations | practice runs, 27 of 90 done (paused 2026-12-17) |
+| Free quota: 500 model calls a day, about 35 conversations | practice runs, 27 of 90 done (paused 2026-12-18) |
 | No local model until the new laptop | the final test run and everything that quotes it: T-105, T-404, T-405, T-407, T-410, T-506 |
 | Extra model runs after those | T-302, T-403, T-502, T-607, T-610 |
 
 22 tickets are open. The code for all of them is written except the last numbers in T-410 and T-506.
 
-**Decided so far:** model choice, architecture, checks in code, approval rules, τ² as the test
+**Decided 2026-12-18:** practice results are shown on 20 December, and the final test runs later on the
+new laptop (§1); a person decides on downgrade refunds above $5,000 (§12).
+
+**Decided before:** model choice, architecture, checks in code, approval rules, τ² as the test
 environment, automation later, LLM as coordinator ([decision notes 001–009](decisions/)); and here: keep
 the confirmation check as it is (§6), one 15-minute timeout (§8), ask which booking (§9), no retail shop
 (it does not help the airline agent).
@@ -45,7 +46,8 @@ the confirmation check as it is (§6), one 15-minute timeout (§8), ask which bo
 ## 1. Full τ²-bench evaluation runs (all experiments)
 
 **Status:** ⏸ full runs wait for a local model on the new laptop (your decision of 2026-12-09: no paid
-model). Free practice runs: 27 of 90 done, paused 2026-12-17.
+model). Free practice runs: 27 of 90 done, paused 2026-12-18.
+**Decided 2026-12-18:** show the practice results on 20 December and run the final test on the new laptop.
 
 **Why blocked:** the Gemini free tier allows **500 requests/day** for `gemini-3.5-flash-lite`.
 One trial needs ~14 agent LLM calls, so ~35 trials/day. One experiment is 30 tasks × 5 trials =
@@ -410,7 +412,7 @@ scenarios use 90 to 360 minutes, our own choice (`evals/scenarios/schema.md`).
 
 ## 12. Large refunds from a downgrade
 
-**Status:** built 2026-12-17 with option A; say so if you prefer B.
+**Status:** ✅ decided 2026-12-18: **option A** (built 2026-12-17).
 
 Refunds from a flight or cabin change were not counted until after they were paid, so the $5,000
 conversation limit could not stop them and the reviewer saw no amount. Now the amount is worked out
