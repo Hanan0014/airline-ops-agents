@@ -368,3 +368,24 @@ def test_allowed_only_conversation_is_not_scored(tracer, exporter, monkeypatch):
 def test_reporting_without_a_tracer_is_a_no_op():
     off = Tracer(None).conversation(INFO)
     off.report_guardrails([BLOCKED])  # no client: nothing to do, no error
+
+
+# ---------------------------------------------------------------- ids
+
+
+def test_runs_with_the_same_random_seed_get_different_ids(tracer, exporter):
+    """τ² seeds Python's `random` for every run, and OpenTelemetry's default ids come from it: the
+    first conversation of every run got the same trace id, so Langfuse showed them as one."""
+    conversations = []
+    for _ in range(2):
+        random.seed(42)
+        conversations.append(_converse(tracer, [AIMessage(content="Hello!")], ["hi"], ""))
+    first, second = (c.trace_id for c in conversations)
+    assert first != second
+    span_ids = [{s.context.span_id for s in _spans(exporter, t)} for t in (first, second)]
+    assert span_ids[0] and not span_ids[0] & span_ids[1]
+
+
+def test_the_suite_cannot_reach_langfuse():
+    """Keys in the shell or in .env must not send the tests' conversations to the real project."""
+    assert not Tracer.from_env().enabled

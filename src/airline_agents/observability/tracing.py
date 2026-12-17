@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import os
 import random
+import secrets
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -29,6 +30,7 @@ from langchain_core.runnables.config import get_callback_manager_for_config
 from langfuse import Langfuse, propagate_attributes
 from langfuse.langchain import CallbackHandler
 from langfuse.types import MaskOtelSpansParams, MaskOtelSpansResult, OtelSpanPatch
+from opentelemetry.sdk.trace.id_generator import IdGenerator
 
 from airline_agents.observability.masking import mask_data, mask_text
 from airline_agents.tools.registry import TOOLS, ToolSpec
@@ -59,9 +61,22 @@ def _mask_spans(*, params: MaskOtelSpansParams) -> MaskOtelSpansResult | None:
     return MaskOtelSpansResult(span_patches=patches)
 
 
+class UniqueIdGenerator(IdGenerator):
+    """Ids from the operating system. The default takes them from Python's `random`, which τ² seeds
+    with the same number for every run: different conversations then share ids and get mixed up."""
+
+    def generate_span_id(self) -> int:
+        return secrets.randbits(64) or 1  # 0 is not a valid id
+
+    def generate_trace_id(self) -> int:
+        return secrets.randbits(128) or 1
+
+
 def make_client(**kwargs: Any) -> Langfuse:
-    """A Langfuse client with our masking installed (kwargs go to `Langfuse(...)`)."""
-    return Langfuse(mask=_mask, mask_otel_spans=_mask_spans, **kwargs)
+    """A Langfuse client with our masking and ids installed (kwargs go to `Langfuse(...)`)."""
+    return Langfuse(
+        mask=_mask, mask_otel_spans=_mask_spans, id_generator=UniqueIdGenerator(), **kwargs
+    )
 
 
 # ---------------------------------------------------------------- what a trace is tagged with
@@ -121,7 +136,7 @@ class ConversationTrace:
         self.info = info
         self._client = client
         self._public_key = public_key
-        self.trace_id = client.create_trace_id() if client else None
+        self.trace_id = f"{UniqueIdGenerator().generate_trace_id():032x}" if client else None
         self._scored: set[str] = set()
 
     @contextmanager

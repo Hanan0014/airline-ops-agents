@@ -9,6 +9,10 @@ from pathlib import Path
 
 from dotenv import dotenv_values
 
+# Empty, not removed: an empty value also keeps the keys in .env from being loaded later.
+for _key in ("LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY"):
+    os.environ[_key] = ""
+
 _env = Path(__file__).resolve().parents[1] / ".env"
 if "DATABASE_URL" not in os.environ and _env.exists():
     url = dotenv_values(_env).get("DATABASE_URL")
