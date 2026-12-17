@@ -151,7 +151,9 @@ def make_customer_node(
         asked = is_human_request(result.masked_text) or cannot_use_automation(result.masked_text)
         requests = state.get("human_requests", 0) + int(asked)
         step = None
-        if not state.get("handed_off"):
+        # An agent that transferred is not in charge any more: the customer gets one fixed answer.
+        handed_off = bool(state.get("handed_off") or state.get("transfer"))
+        if not handed_off:
             level, _ = priority(texts, facts or empty_facts())
             step = human_request_step(result.masked_text, requests=requests, level=level)
         for event in events:
@@ -165,6 +167,7 @@ def make_customer_node(
             "fraud_signals": signals_from_input(result.flags),
             "human_requests": requests,
             "human_step": step,
+            "handed_off": handed_off,
         }
         if events:
             update["guardrail_log"] = events
@@ -277,6 +280,22 @@ def make_tools_node(
 
         if guardrails and name == PLAN_TOOL:
             return answer_plan(state, agent, args, answer, extra, money_limits, ledger)
+
+        if guardrails and state.get("transfer"):  # a transfer is final
+            return answer(
+                "BLOCKED by ESC-02: the conversation has been handed to a person, so nothing more "
+                "can be done here. Tell the customer they are being transferred.",
+                [
+                    {
+                        "guardrail": "escalation",
+                        "action": "BLOCK",
+                        "rule_id": "ESC-02",
+                        "reason": "already transferred to a person",
+                        "agent": agent,
+                        "tool": name,
+                    }
+                ],
+            )
 
         permission = check_permission(agent, name)
         if not permission.allowed:

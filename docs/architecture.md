@@ -175,7 +175,8 @@ Before any agent sees a customer message, code applies the human-request rule
 (`HUM-03`) or a customer who cannot use automation (`HUM-04`) is transferred at once. Whoever
 transfers (this rule, the coordinator, a specialist, a loop limit), the tools node attaches a
 `TransferRecord` to the `transfer_to_human_agents` summary (`ESC-01`): department, priority
-P1/P2/P3, reason, verified user, reservations and what was tried. Priority and department are
+P1/P2/P3, reason, verified user, reservations and what was tried. A transfer is final: no tool runs
+after it (`ESC-02`), and a customer who keeps writing gets one fixed answer instead of another transfer. Priority and department are
 set by rules, never by the LLM. The live runtime passes each new record to its listeners;
 Telegram alerts at once on P1, and every approval card shows the conversation's priority.
 

@@ -9,7 +9,7 @@ from pathlib import Path
 from langchain_core.messages import AIMessage
 from scripting import route_to, tool_call
 
-from airline_agents.agents.specialist import TRANSFER_TOOL
+from airline_agents.agents.specialist import HANDED_OFF_TEXT, TRANSFER_TOOL
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "guardrails"))
 from test_pipeline import Live
@@ -150,3 +150,41 @@ def test_guarded_coordinator_is_told_human_requests_are_handled_in_code():
     note = "handled in code"
     assert note in guarded.model.calls[0][0].content
     assert note not in plain.model.calls[0][0].content
+
+
+# ---------------------------------------------------------------- a transfer is final
+
+
+HOLD = "YOU ARE BEING TRANSFERRED TO A HUMAN AGENT. PLEASE HOLD ON."
+
+
+def transferred(*after, **kwargs):
+    """The cancellations agent transfers the customer itself; `after` is what the model says next."""
+    transfer = tool_call(TRANSFER_TOOL, {"summary": "cannot help"}, "t1")
+    return Live([route_to("cancellations"), transfer, *after], **kwargs)
+
+
+def test_after_an_agents_transfer_the_customer_is_not_transferred_again():
+    """Practice run task 4: four transfers for one customer, because the model stayed in charge."""
+    s = transferred(AIMessage(HOLD))
+    assert s.say("I want money for my missed meeting") == {"kind": "reply", "text": HOLD}
+    calls = len(s.model.calls)
+    for message in ("Are you going to help me or not?", "Cancel my flight then"):
+        assert s.say(message) == {"kind": "reply", "text": HANDED_OFF_TEXT}
+    assert s.executed == [TRANSFER_TOOL]
+    assert len(s.model.calls) == calls
+
+
+def test_no_tool_runs_after_a_transfer_in_the_same_turn():
+    again = tool_call(TRANSFER_TOOL, {"summary": "again"}, "t2")
+    lookup = tool_call("get_reservation_details", {"reservation_id": "Q69X3R"}, "l1")
+    s = transferred(again, lookup, AIMessage(HOLD))
+    s.say("I want money for my missed meeting")
+    assert s.executed == [TRANSFER_TOOL]
+    assert [e["action"] for e in events(s, "ESC-02")] == ["BLOCK", "BLOCK"]
+
+
+def test_without_guardrails_the_agent_stays_in_charge_after_a_transfer():
+    s = transferred(AIMessage(HOLD), AIMessage("Still here."), guardrails=False)
+    s.say("I want money for my missed meeting")
+    assert s.say("Hello?") == {"kind": "reply", "text": "Still here."}
