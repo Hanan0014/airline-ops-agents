@@ -52,14 +52,17 @@ One trial needs ~14 agent LLM calls, so ~35 trials/day. One experiment is 30 tas
 
 **Practice runs (started 2026-12-17, your decision):** one trial per train task for each of the
 three agent versions on the free Gemini tier, about 35 conversations a day. They give a rough
-comparison for 2026-12-20. The 20 test tasks stay untouched for the local model. The single-agent
-version keeps its 22 conversations from an earlier commit and adds the 8 missing ones.
+comparison for 2026-12-20. The 20 test tasks stay untouched for the local model. All three
+versions run on the same code with the same simulated customer.
+
+**Customer changed 2026-12-17:** Google's free `gemma-4-31b-it` was overloaded for over 12 hours, so the
+practice runs use the free `gemini-3.1-flash-lite`. The 22 earlier single-agent conversations used Gemma
+and older code, so they are run again and not mixed in.
 ```bash
-uv run python evals/run_eval.py --agent airline_ops_baseline --split train --task-ids 39 40 41 42 43 46 47 49 --out practice-baseline
-uv run python evals/combine_runs.py baseline practice-baseline --out practice-single
-uv run python evals/run_eval.py --out practice-single --report-only
-uv run python evals/run_eval.py --agent airline_ops --split train --out practice-multi
-uv run python evals/run_eval.py --agent airline_ops_guarded --split train --reviewer scripted --out practice-guarded
+C=gemini/gemini-3.1-flash-lite
+uv run python evals/run_eval.py --agent airline_ops_baseline --split train --user-model $C --out practice-single
+uv run python evals/run_eval.py --agent airline_ops --split train --user-model $C --out practice-multi
+uv run python evals/run_eval.py --agent airline_ops_guarded --split train --user-model $C --reviewer scripted --out practice-guarded
 uv run python evals/build_results.py --practice practice-single practice-multi practice-guarded
 ```
 
@@ -328,6 +331,19 @@ the simulated customer may accept a change its task does not expect, or the talk
 | A. Run the guarded train split with `OFFER_RESCHEDULE` on and off, then choose (recommended) | shows the cost; two runs |
 | B. Off for benchmark runs, on for live use | safest score; the benchmark then tests a slightly different agent, which the results must say |
 | C. On everywhere | one agent; any score loss is accepted |
+
+**First look (2026-12-17):** four train tasks, one conversation each with the offer on and off.
+
+| Task | Offer on | Offer off |
+|---|---|---|
+| 0 | passed | passed |
+| 1 | passed | passed |
+| 47 | failed | passed |
+| 49 | passed | passed |
+
+Task 47 failed because the automatic reviewer approved a wrong cancellation, not because of the offer.
+After the trip check was added, tasks 0 and 47 passed with the offer on (with a different simulated
+customer). Too few conversations to decide; the offer stays on.
 
 ---
 
