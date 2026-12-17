@@ -26,7 +26,7 @@ By rule: P-15 × 1, P-20 × 1, P-31 × 1, P-32 × 1, P-43 × 1
 | 15 | 0 | 0.0 | update_reservation_flights | reservation M05KNL |
 | 17 | 0 | 0.0 | cancel_reservation | the amount ($161) |
 | 21 | 0 | 0.0 | update_reservation_flights | the payment method (gift_card_7091239), the customer's explicit yes |
-| 21 | 0 | 0.0 | update_reservation_baggages | reservation OBUT9V, the payment method (gift_card_7091239) |
+| 21 | 0 | 0.0 | update_reservation_baggages | reservation OBUT9V |
 | 23 | 0 | 0.0 | update_reservation_flights | reservation K1NW8N |
 | 23 | 0 | 0.0 | cancel_reservation | what will be done (cancel reservation), the amount ($3,861), the customer's explicit yes |
 | 33 | 0 | 1.0 | update_reservation_baggages | reservation HXDUBJ |

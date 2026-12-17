@@ -135,3 +135,38 @@ def test_explicit_yes_variants():
         assert is_explicit_yes(text), text
     for text in ["No", "Not yet", "What does it cost?", "wait", "Don't do that", ""]:
         assert not is_explicit_yes(text), text
+
+
+FREE_BAGS = Action(
+    "update_reservation_baggages",
+    {
+        "reservation_id": "ABC123",
+        "total_baggages": 3,
+        "nonfree_baggages": 0,
+        "payment_id": "credit_card_1",
+    },
+)
+
+
+def test_free_bags_need_no_payment_method_in_the_summary():
+    """The tool always takes a payment id, but nothing is charged (τ² train task 12)."""
+    msgs = chat("I will add 2 free checked bags to reservation ABC123. Confirm?", "Yes")
+    assert gate(FREE_BAGS, msgs).outcome == "ALLOW"
+
+
+def test_free_bags_still_need_the_reservation_and_a_yes():
+    assert "ABC123" in gate(FREE_BAGS, chat("I will add 2 free bags. Confirm?", "Yes")).reason
+    msgs = chat("I will add 2 free checked bags to reservation ABC123. Confirm?", "How heavy?")
+    assert gate(FREE_BAGS, msgs).outcome == "BLOCK"
+
+
+def test_paid_bags_still_need_the_payment_method():
+    d = gate(BAGS, chat("I will add 2 bags to reservation ABC123 for $100. Confirm?", "Yes"))
+    assert "payment method" in d.reason
+
+
+def test_free_bags_on_a_booking_not_looked_up_still_need_the_payment_method():
+    """Without the record, whether the bags are free is only the model's word."""
+    action = Action(FREE_BAGS.tool, {**FREE_BAGS.args, "reservation_id": "XYZ999"})
+    msgs = chat("I will add 2 free checked bags to reservation XYZ999. Confirm?", "Yes")
+    assert "payment method" in gate(action, msgs).reason

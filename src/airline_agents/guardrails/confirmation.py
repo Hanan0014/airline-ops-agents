@@ -4,7 +4,7 @@ A write runs only if
 1. the customer's latest message is an explicit yes, and
 2. the agent's last message to the customer before it spelled out the exact action: what (a
    word for the action), the reservation, the amount when it is known in advance, and the
-   payment method when one is used.
+   payment method when something is charged or refunded to it.
 
 Lookups between the "yes" and the write are fine; one summary can cover several actions.
 
@@ -146,7 +146,10 @@ def _missing(action: Action, summary: str, facts: Facts) -> list[str]:
     amount = amount_usd(action, Context(facts=facts))
     if amount and not _mentions_amount(text, amount):
         missing.append(f"the amount (${amount:,.2f})".replace(".00)", ")"))
-    for payment_id in _payment_ids(action):
+    # Free bags charge nothing (amount 0), though the tool always takes a payment id. An unknown
+    # amount (None) is not free.
+    free_bags = action.tool == "update_reservation_baggages" and amount == 0
+    for payment_id in [] if free_bags else _payment_ids(action):
         if not _mentions_payment(text, payment_id, facts, action):
             missing.append(f"the payment method ({payment_id})")
     return missing
