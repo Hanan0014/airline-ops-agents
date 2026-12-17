@@ -74,8 +74,8 @@ Checked through the API on 2026-12-18: the records are there (session `practice-
 ## Known problems
 
 - **Some early conversations share one record (fixed 2026-12-18).** τ² sets Python's random numbers to
-  the same start for every run, and the trace ids came from there. The first conversation of many runs
-  got the same id, so Langfuse shows them as one long trace dated by its oldest part. Ids now come from
+  the same start for every run, and the trace ids came from there. Conversations of different runs, mostly
+  the first ones, got the same id, so Langfuse shows them as one long trace. Ids now come from
   the operating system. Old records cannot be separated, but each step still carries its run and task.
   The complete conversations are always in `~/tau2-bench/data/simulations/<run>/results.json`.
 - **Test noise on 17 December.** Test runs with the real keys loaded wrote some records without a
