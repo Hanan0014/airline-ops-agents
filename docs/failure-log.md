@@ -30,6 +30,19 @@ targeted re-run on the local model (docs/need-to-be-done.md §1, T-405 row). To 
 | 4 | Policy read too strictly, allowed request refused | 7, 17 | 1–2 | 3 | Booking prompt lists what is allowed | 2 trials → unmeasured (LLM re-run) |
 | 5 | Did not know the cancel-and-rebook route for several payment methods | 14, 23 | 1–3 | 3 | Booking prompt names the route; scripted test shows the guardrails allow it | 2 trials → unmeasured (LLM re-run) |
 
+**Seen again in the practice run (2026-12-17, single agent, 27 tasks, another simulated customer):**
+
+| # | Pattern | Tasks |
+|---|---|---|
+| 1 | Forbidden write | 1, 36, 38, 41, 43, 47 (and the bag fee in 21) |
+| 3 | Wrong option chosen | 21 |
+| 4 | Allowed request refused | 7 |
+| 5 | Cancel-and-rebook route unknown | 14 |
+| new | All or nothing: one part is not possible, so none is done | 33, 39 |
+
+Pattern 1 is still by far the most common, and tasks 1, 7, 14 and 38 failed the same way twice. Pattern
+2 caused no failure by itself this time. Details are in the log below.
+
 ### 1. Irreversible write the policy forbids (5 trials)
 
 - **What happens:** the agent explains the policy correctly, then writes anyway:
@@ -190,8 +203,17 @@ Baseline, train, 11 failed trials of 22 (primary category; see the log for secon
 - **Replay on today's guardrails:** 8 forbidden changes in 6 conversations (tasks 1, 21, 36, 38, 41, 43),
   all blocked. Task 47 would go to a reviewer.
 - **The confirmation check would stop 17 changes, 5 of them in conversations that passed** (tasks 11, 12,
-  40 and 42), mostly because the summary left out the amount, the booking code or the payment method. That is more than in the
-  first baseline (2), so watch its cost in the guarded run.
+  40 and 42). Read one by one, four of the five stops are right:
+
+  | Task | Change | Is the stop right? |
+  |---|---|---|
+  | 11 | downgrade, $5,244 refund | Yes: the agent said $5,256, and the customer objected to where the money would go |
+  | 40 | passenger name | Yes: changed without any summary or question |
+  | 42 | two cancellations | Yes, but mild: both bookings named and a clear yes; only the refund amounts were missing |
+  | 12 | two free bags | Partly: it asked for a payment method although nothing is charged. Fixed 2026-12-17. The booking code was also missing, so it would still stop once |
+
+  So the cost is an extra turn, mostly where the policy asks for it. The guarded run shows whether the
+  customer stays through that turn.
 - **New pattern, "all or nothing":** in tasks 33 and 39 one part of the request was not possible, and the
   agent then did none of it. No guardrail can fix that.
 

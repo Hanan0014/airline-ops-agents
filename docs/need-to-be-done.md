@@ -225,6 +225,10 @@ may get confused).
 | B. Accept the reservation's route (e.g. "IAH to DEN") instead of its id | passes tasks 12 and 33 | a summary could name the wrong trip of the same route |
 | C. Accept "your reservation" when only one reservation was looked up | passes when there is no ambiguity | weaker for customers with several trips |
 
+**Update 2026-12-17:** in the practice run (single agent, 27 tasks) the gate would stop 5 correct
+changes. Four of those stops are right ([failure log](failure-log.md)), so A stays. The fifth showed
+a flaw, now fixed: free bags no longer need a payment method in the summary.
+
 **b) Prompt and tool fixes for patterns 3–5.** ✅ Decided 2026-12-09: **A.** Patterns 4 and 5 are done (booking prompt, `agents/booking.py`; scripted test of the K1NW8N cancel-and-rebook route). Pattern 3 (`rank_flights`): ✅ built 2026-12-14 (booking specialist, Exp 2 and 3), before the code
 freeze, so the T-405 re-run measures it. All are measured by the T-405 re-run (§1).
 
