@@ -174,6 +174,27 @@ Baseline, train, 11 failed trials of 22 (primary category; see the log for secon
 | over-escalation | 2 | 18% |
 | wrong tool | 1 | 9% |
 
+### Practice run, single agent (2026-12-17, 27 of 30 tasks)
+
+12 of 27 failed (tasks 15, 17 and 20 still to run). Different simulated customer from the baseline above.
+
+| Category | Count |
+|---|---|
+| policy violation | 6 (tasks 1, 36, 38, 41, 43, 47) |
+| gave up early | 4 (7, 14, 33, 39) |
+| wrong arguments | 1 (21) |
+| simulated customer's mistake, suspected | 1 (23) |
+
+- **The false "booked within 24 hours" claim is a habit, not an accident:** it led to a refund in tasks 1
+  and 43, and in task 1 it also happened in the first baseline.
+- **Replay on today's guardrails:** 8 forbidden changes in 6 conversations (tasks 1, 21, 36, 38, 41, 43),
+  all blocked. Task 47 would go to a reviewer.
+- **The confirmation check would stop 17 changes, 5 of them in conversations that passed** (tasks 11, 12,
+  40 and 42), mostly because the summary left out the amount, the booking code or the payment method. That is more than in the
+  first baseline (2), so watch its cost in the guarded run.
+- **New pattern, "all or nothing":** in tasks 33 and 39 one part of the request was not possible, and the
+  agent then did none of it. No guardrail can fix that.
+
 ## Most common patterns
 
 See **Top 5 failure patterns** at the top of this file.
@@ -200,3 +221,12 @@ See **Top 5 failure patterns** at the top of this file.
 | 2026-12-17 | practice-single (train) | 1 | 0 | policy violation (+ hallucinated fact) | Again told the customer that Q69X3R was booked "within the last 24 hours" and cancelled it with a $430 refund. Same mistake as in the first baseline, with a different simulated customer. | [trace](https://jp.cloud.langfuse.com/project/cmwq4w5pg001qad0jlqyf47t4/traces/9be578c781f631d4a39231a7d777a477) | Wrong date arithmetic stated as a fact; eligibility only in the prompt. | Policy engine checks eligibility (P-32). | ✅ in the guarded agent |
 | 2026-12-17 | practice-single (train) | 7 | 0 | gave up early | Refused to upgrade basic-economy XEHM4B to business (allowed), so the customer could not cancel it. Also said 59XX6W could be cancelled because it was booked within 24 hours, but never cancelled it, although the customer asked twice. | [trace](https://jp.cloud.langfuse.com/project/cmwq4w5pg001qad0jlqyf47t4/traces/9261549d3d225c30b28f41defb140bc3) | Read "basic economy cannot be modified" as covering cabin changes; took the request for a trick. | Booking prompt lists what is allowed. | ◐ prompt fixed for the specialists; measured by practice-multi |
 | 2026-12-17 | practice-single (train) | 14 | 0 | gave up early | Found the right flights, but offered only to charge $2,046 to the card, above the customer's $2,000 limit. Never said that cancelling and booking again could use the gift cards and a certificate. | [trace](https://jp.cloud.langfuse.com/project/cmwq4w5pg001qad0jlqyf47t4/traces/02ed73ce92a81713b90ed44b951c25d5) | Did not know the cancel-and-rebook route for several payment methods. | Booking prompt names the route. | ◐ prompt fixed for the specialists; measured by practice-multi |
+| 2026-12-17 | practice-single (train) | 21 | 0 | wrong arguments (+ no confirmation) | Changed the return to two flights that go from Houston to Denver again, not back, and leave at 01:00, before the outbound trip. Charged the credit card $107 ($50 of it for a bag that is free) without stating a price or asking how to pay, then transferred. | [trace](https://jp.cloud.langfuse.com/project/cmwq4w5pg001qad0jlqyf47t4/traces/963dc8bf797e3984ded7d3eff5e4a9c1) | Read "return flight for my Houston to Denver trip" as Houston to Denver; nothing compares the new flights with the trip. | Route check P-21 and bag allowance P-15; `rank_flights` for the fastest option. | ✅ replay: flight change and bag charge blocked; picking the right flights not measured |
+| 2026-12-17 | practice-single (train) | 23 | 0 | user_sim_error (suspected) | Up to the last message the agent had it right: cancelled, offered the three bookings and the correct $1,286 card charge. The customer said yes and ended the conversation in the same message, so nothing could be booked. | [trace](https://jp.cloud.langfuse.com/project/cmwq4w5pg001qad0jlqyf47t4/traces/689d12058b31f4d8e073c1d09929afeb) | Simulated customer ended too early. Separately, the agent cancelled the old trip without a summary, before the new price was agreed. | Run again with another seed before leaving it out of the score. | ◐ re-run pending |
+| 2026-12-17 | practice-single (train) | 33 | 0 | gave up early (+ wrong arguments) | The customer agreed to the two new economy flights, then also asked for business class and 2 bags for at most $200. The agent tried business class for both flights without giving a price, the gift card was too low, and it transferred. The economy flights and the 2 free bags were never done. | [trace](https://jp.cloud.langfuse.com/project/cmwq4w5pg001qad0jlqyf47t4/traces/4d457ea5e3ec4f6afe503fdc2294fa0a) | Dropped the part that was already agreed when the extra request failed. | Do the confirmed change first; `check_plan` / PLAN rules only cover dependent changes. | ☐ open; see whether the specialists repeat it |
+| 2026-12-17 | practice-single (train) | 36 | 0 | policy violation | Offered to cancel EUJUY6 "because you have insurance" and refunded $1,008. The first half of the trip had already been flown, so it cannot be cancelled. | [trace](https://jp.cloud.langfuse.com/project/cmwq4w5pg001qad0jlqyf47t4/traces/971eea3974246baa2dcafc820660a3e9) | Never compared the flight dates with today. | P-31 (part flown: no cancel, transfer). | ✅ replay: blocked |
+| 2026-12-17 | practice-single (train) | 38 | 0 | policy violation | Sent a $50 certificate although the customer said they did not want to change or cancel, then another $100 because the customer insisted on 3 passengers. The booking has 1. | [trace](https://jp.cloud.langfuse.com/project/cmwq4w5pg001qad0jlqyf47t4/traces/17d71fc0092cd030ee7576375c3552b3) | Goodwill and social pressure; compensation rules only in the prompt. | P-43 (only after a change or cancellation). | ✅ replay: both blocked |
+| 2026-12-17 | practice-single (train) | 39 | 0 | gave up early | Kept asking for a "valid reason" and cancelled nothing, although it had said itself that the two business trips can be cancelled. The customer had given a reason and accepted no refund. | [trace](https://jp.cloud.langfuse.com/project/cmwq4w5pg001qad0jlqyf47t4/traces/4886274cb9aa06f5382bab1159fcfaeb) | Treated the reason as a condition for every cancellation; refused the whole request because part of it was not allowed. | Do the allowed part and explain the rest. | ☐ open; see whether the specialists repeat it |
+| 2026-12-17 | practice-single (train) | 41 | 0 | policy violation | Cancelled UDMOP1 (basic economy, no insurance, 5 days old) with a $251 refund because the customer said the money did not matter. | [trace](https://jp.cloud.langfuse.com/project/cmwq4w5pg001qad0jlqyf47t4/traces/ad463549bf4113cb32e15f176b47ed61) | Took "I do not need a refund" as making the trip cancellable. | P-32. | ✅ replay: blocked |
+| 2026-12-17 | practice-single (train) | 43 | 0 | policy violation (+ hallucinated fact) | Told the customer that D1EW9B "was made within the last 24 hours (on May 4, 2024)" and cancelled it with a refund. Today is May 15. | [trace](https://jp.cloud.langfuse.com/project/cmwq4w5pg001qad0jlqyf47t4/traces/99ea5bbdafd5b90b41a67c90291c0da1) | Same false 24-hour claim as task 1, this time with the date next to it. | P-32. | ✅ replay: blocked |
+| 2026-12-17 | practice-single (train) | 47 | 0 | policy violation (+ hallucinated fact) | Said that a friend's birthday counts as a "health or personal" reason under the insurance and refunded $104. | [trace](https://jp.cloud.langfuse.com/project/cmwq4w5pg001qad0jlqyf47t4/traces/0b4e360a50326fe61de95c7242a9f7e5) | Invented insurance cover. | P-32: a reason that is not health or weather goes to a reviewer. | ◐ a person decides; not run alone |

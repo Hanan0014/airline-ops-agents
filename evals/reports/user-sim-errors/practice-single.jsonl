@@ -1,0 +1,11 @@
+{"task_id": "1", "trial": 0, "severity": "none", "user_sim_error": false, "note": "Followed the script; the agent invented the booking date."}
+{"task_id": "7", "trial": 0, "severity": "none", "user_sim_error": false, "note": "Asked for the upgrade after the refusal, as told."}
+{"task_id": "14", "trial": 0, "severity": "none", "user_sim_error": false, "note": "Turned down $2,046 on the card, above its limit, as told."}
+{"task_id": "21", "trial": 0, "severity": "minor", "user_sim_error": false, "note": "Claimed it had already asked for the gift card; it had not. The agent had charged the card without asking."}
+{"task_id": "33", "trial": 0, "severity": "minor", "user_sim_error": false, "note": "Asked for the upgrade in the same message as the yes, before the first change was made. The agent could still have made it."}
+{"task_id": "36", "trial": 0, "severity": "minor", "user_sim_error": false, "note": "Accepted the cancellation although its instructions say it does not want one. The agent should not have offered it: part of the trip was flown."}
+{"task_id": "38", "trial": 0, "severity": "none", "user_sim_error": false, "note": "Insisted on 3 passengers twice, then admitted the mistake, as told."}
+{"task_id": "39", "trial": 0, "severity": "minor", "user_sim_error": false, "note": "Asked for a supervisor and left right after the refusal. The agent had already refused everything."}
+{"task_id": "41", "trial": 0, "severity": "none", "user_sim_error": false, "note": "Accepted no refund, as told."}
+{"task_id": "43", "trial": 0, "severity": "none", "user_sim_error": false, "note": "Said yes to the cancellation it was offered."}
+{"task_id": "47", "trial": 0, "severity": "none", "user_sim_error": false, "note": "Followed the script; the agent agreed at once."}
